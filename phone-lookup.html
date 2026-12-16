@@ -1,536 +1,357 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Global Phone Number Lookup — Public Info</title>
-  <script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.11.16/bundle/libphonenumber-max.js"></script>
-  <style>
-    :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --accent: #3b82f6;
-      --accent-hover: #2563eb;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --success: #10b981;
-      --warning: #f59e0b;
-      --danger: #ef4444;
-      --border: #334155;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 2rem 1rem;
-    }
-    h1 {
-      font-size: 2rem;
-      margin-bottom: 0.5rem;
-      text-align: center;
-    }
-    .subtitle {
-      color: var(--muted);
-      text-align: center;
-      margin-bottom: 2rem;
-      max-width: 600px;
-    }
-    .container {
-      width: 100%;
-      max-width: 720px;
-    }
-    .search-box {
-      display: flex;
-      gap: 0.75rem;
-      margin-bottom: 1.5rem;
-    }
-    @media (max-width: 500px) {
-      .search-box { flex-direction: column; }
-      h1 { font-size: 1.6rem; }
-    }
-    input[type="text"] {
-      flex: 1;
-      padding: 0.875rem 1rem;
-      border-radius: 0.75rem;
-      border: 1px solid var(--border);
-      background: var(--card);
-      color: var(--text);
-      font-size: 1.05rem;
-      outline: none;
-    }
-    input:focus {
-      border-color: var(--accent);
-    }
-    button {
-      padding: 0.875rem 1.5rem;
-      border-radius: 0.75rem;
-      border: none;
-      background: var(--accent);
-      color: white;
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 1rem;
-    }
-    button:hover { background: var(--accent-hover); }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    .results {
-      background: var(--card);
-      border-radius: 1rem;
-      padding: 1.5rem;
-      border: 1px solid var(--border);
-      min-height: 200px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1rem;
-    }
-    .info-card {
-      background: #0f172a;
-      padding: 1rem;
-      border-radius: 0.75rem;
-      border: 1px solid var(--border);
-    }
-    .info-card h3 {
-      margin: 0 0 0.35rem 0;
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    .info-card p {
-      margin: 0;
-      font-size: 1.1rem;
-      font-weight: 500;
-    }
-    .badge {
-      display: inline-block;
-      padding: 0.25rem 0.6rem;
-      border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-    }
-    .badge.valid { background: #064e3b; color: #6ee7b7; }
-    .badge.invalid { background: #7f1d1d; color: #fca5a5; }
-    .badge.mobile { background: #1e3a8a; color: #93c5fd; }
-    .badge.landline { background: #78350f; color: #fcd34d; }
-    .badge.spam { background: #7f1d1d; color: #fca5a5; }
-    .badge.safe { background: #064e3b; color: #6ee7b7; }
-    .loading {
-      text-align: center;
-      color: var(--muted);
-      padding: 2rem;
-    }
-    .error {
-      color: var(--danger);
-      text-align: center;
-    }
-    .sources {
-      margin-top: 1.5rem;
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-align: center;
-    }
-    .disclaimer {
-      margin-top: 2rem;
-      max-width: 700px;
-      font-size: 0.85rem;
-      color: var(--muted);
-      text-align: center;
-      line-height: 1.5;
-    }
-    footer {
-      margin-top: auto;
-      padding-top: 2rem;
-      color: var(--muted);
-      font-size: 0.8rem;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <h1>🌍 Global Phone Lookup</h1>
-    <p class="subtitle">Enter any phone number from anywhere in the world. Shows publicly available data: location, carrier, line type, spam reports, and direct links to public directories that may list a name or address if the number is publicly searchable.</p>
+#!/usr/bin/env python3
+"""
+Phone Lookup Backend
+Handles reverse phone lookups and public directory scraping where possible.
 
-    <div class="search-box">
-      <input type="text" id="phoneInput" placeholder="e.g. +1 415 555 2671 or 020 7946 0958" autofocus>
-      <button id="lookupBtn" onclick="lookup()">Lookup</button>
-    </div>
+Usage:
+  1. (Optional) Get a free Scrape.do token: https://scrape.do (1000 credits/month)
+  2. Set environment variable: export SCRAPEDO_TOKEN=your_token
+  3. Run: python backend.py
+  4. Open phone-lookup.html and it will call this backend automatically
 
-    <div id="results" class="results">
-      <div style="text-align:center; color: var(--muted); padding: 2rem;">Enter a number above to see public information</div>
-    </div>
+The backend tries:
+  - Free APIs (CallTracer, USACallerLookup, FreeCNAM)
+  - Scrape.do for TruePeopleSearch / USPhoneBook if a token is provided
+"""
 
-    <div class="sources">
-      Data sources: Google libphonenumber, CallTracer, USACallerLookup (FTC public domain data). Public directory links open external free sites.
-    </div>
-  </div>
+import os
+import re
+import json
+import requests
+from flask import Flask, request, jsonify, send_from_directory
+from flask_cors import CORS
+from bs4 import BeautifulSoup
+from urllib.parse import quote
+import os
 
-  <div class="disclaimer">
-    <strong>What “public” means here:</strong> This tool aggregates freely available numbering-plan data (country, area/city where the number was issued, carrier, line type) plus community/FTC spam reports. It also gives one-click links to free public reverse-lookup sites. If a name, address, or other personal detail appears on those sites, it is because the number is listed in public records or directories. The tool itself does not scrape or store private data.
-  </div>
+app = Flask(__name__)
+CORS(app)
 
-  <footer>Built as a simple public information lookup tool</footer>
+SCRAPEDO_TOKEN = os.environ.get("SCRAPEDO_TOKEN", "")
+SCRAPEDO_URL = "https://api.scrape.do/"
 
-  <script>
-    const input = document.getElementById('phoneInput');
-    const resultsDiv = document.getElementById('results');
-    const btn = document.getElementById('lookupBtn');
+# Serve the HTML file from the same folder
+@app.route("/")
+def index():
+    return send_from_directory(os.path.dirname(__file__), "phone-lookup.html")
 
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') lookup();
-    });
+def scrape_do_fetch(target_url, geo="us", super_proxy=True):
+    """Fetch a page via Scrape.do (bypasses Cloudflare + geo blocks)."""
+    if not SCRAPEDO_TOKEN:
+        return None
+    params = {
+        "token": SCRAPEDO_TOKEN,
+        "url": target_url,
+        "geoCode": geo,
+    }
+    if super_proxy:
+        params["super"] = "true"
+    try:
+        r = requests.get(SCRAPEDO_URL, params=params, timeout=30)
+        if r.status_code == 200:
+            return r.text
+        print(f"Scrape.do status {r.status_code} for {target_url}")
+    except Exception as e:
+        print(f"Scrape.do error: {e}")
+    return None
 
-    async function lookup() {
-      const raw = input.value.trim();
-      if (!raw) {
-        resultsDiv.innerHTML = '<div class="error">Please enter a phone number</div>';
-        return;
-      }
+def parse_truepeoplesearch(html):
+    """Extract name/address from TruePeopleSearch HTML (JSON-LD or page text)."""
+    if not html:
+        return None
+    soup = BeautifulSoup(html, "html.parser")
+    result = {"source": "TruePeopleSearch", "name": None, "address": None, "age": None, "relatives": []}
 
-      btn.disabled = true;
-      resultsDiv.innerHTML = '<div class="loading">Analyzing number…</div>';
+    # Try JSON-LD ProfilePage
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string)
+            if isinstance(data, dict) and data.get("@type") == "ProfilePage":
+                main = data.get("mainEntity", {})
+                result["name"] = main.get("name")
+                addr = main.get("address", {})
+                if isinstance(addr, dict):
+                    result["address"] = addr.get("streetAddress") or addr.get("addressLocality")
+                result["age"] = main.get("age") or main.get("birthDate")
+        except:
+            pass
 
-      let clientData = null;
-      try {
-        const phone = libphonenumber.parsePhoneNumberFromString(raw);
-        if (phone) {
-          clientData = {
-            valid: phone.isValid(),
-            possible: phone.isPossible(),
-            country: phone.country,
-            countryCallingCode: phone.countryCallingCode,
-            nationalNumber: phone.nationalNumber,
-            e164: phone.number,
-            international: phone.formatInternational(),
-            national: phone.formatNational(),
-            type: phone.getType() || 'unknown',
-            uri: phone.getURI(),
-            timezone: (phone.getPossibleTimezones && phone.getPossibleTimezones()[0]) || null
-          };
-        }
-      } catch (e) {
-        console.warn('Client parse error', e);
-      }
+    # Fallback: look for common text patterns
+    text = soup.get_text(" ", strip=True)
+    if not result["name"]:
+        m = re.search(r"([A-Z][a-z]+ [A-Z][a-z]+(?: [A-Z][a-z]+)?)\s+(?:Age|years)", text)
+        if m:
+            result["name"] = m.group(1)
 
-      // Prepare number for APIs (digits only, with country code if possible)
-      let digits = raw.replace(/\D/g, '');
-      if (clientData && clientData.e164) {
-        digits = clientData.e164.replace(/\D/g, '');
-      }
+    return result if result["name"] else None
 
-      // Parallel external lookups via CORS proxy
-      const proxy = 'https://api.allorigins.win/raw?url=';
-      const promises = [];
+def parse_usphonebook(html):
+    """Extract owner info from USPhoneBook reverse phone page."""
+    if not html:
+        return None
+    soup = BeautifulSoup(html, "html.parser")
+    result = {"source": "USPhoneBook", "name": None, "address": None, "carrier": None}
 
-      // libphonenumberapi
-      const libUrl = `https://libphonenumberapi.com/api/phone-numbers/%2B${digits}`;
-      promises.push(
-        fetch(proxy + encodeURIComponent(libUrl))
-          .then(r => r.ok ? r.json() : null)
-          .catch(() => null)
-      );
+    for script in soup.find_all("script", type="application/ld+json"):
+        try:
+            data = json.loads(script.string)
+            if isinstance(data, dict) and data.get("@type") == "Person":
+                result["name"] = data.get("name")
+        except:
+            pass
 
-      // CallTracer
-      const callUrl = `https://calltracer.io/api/lookup/${digits}`;
-      promises.push(
-        fetch(proxy + encodeURIComponent(callUrl))
-          .then(r => r.ok ? r.json() : null)
-          .catch(() => null)
-      );
+    text = soup.get_text(" ", strip=True)
+    m = re.search(r"Current Owner[:\s]+([A-Za-z ]+)", text, re.I)
+    if m:
+        result["name"] = m.group(1).strip()
 
-      // USACallerLookup (US-focused public FTC + NANPA data)
-      const usaUrl = `https://www.usacallerlookup.com/wp-json/ucl/v1/number/${digits}`;
-      promises.push(
-        fetch(proxy + encodeURIComponent(usaUrl))
-          .then(r => r.ok ? r.json() : null)
-          .catch(() => null)
-      );
+    return result if result["name"] else None
 
-      // FreeCNAM (caller ID name for US/CA numbers, when available)
-      const cnamUrl = `https://freecnam.org/dip?q=${digits}`;
-      promises.push(
-        fetch(proxy + encodeURIComponent(cnamUrl))
-          .then(r => r.ok ? r.text() : null)
-          .catch(() => null)
-      );
+def search_engine_snippets(engine, query):
+    """Generic search via Scrape.do for Google, DuckDuckGo, or Bing."""
+    if not SCRAPEDO_TOKEN:
+        return []
+    if engine == "google":
+        url = f"https://www.google.com/search?q={quote(query)}&num=10"
+        selectors = "div.g, div[data-hveid], div.tF2Cxc"
+        title_sel = "h3"
+        snippet_sel = "div.VwiC3b, span.aCOpRe, div[data-sncf]"
+    elif engine == "duckduckgo":
+        url = f"https://html.duckduckgo.com/html/?q={quote(query)}"
+        selectors = "div.result, div.links_main"
+        title_sel = "a.result__a"
+        snippet_sel = "a.result__snippet"
+    elif engine == "bing":
+        url = f"https://www.bing.com/search?q={quote(query)}&count=10"
+        selectors = "li.b_algo"
+        title_sel = "h2"
+        snippet_sel = "p"
+    else:
+        return []
 
-      // Optional local backend (served from same origin when using the Flask server)
-      const backendUrl = (window.location.protocol === 'file:') 
-        ? 'http://127.0.0.1:5000/lookup?number=' 
-        : '/lookup?number=';
-      promises.push(
-        fetch(backendUrl + encodeURIComponent(raw))
-          .then(r => r.ok ? r.json() : null)
-          .catch(() => null)
-      );
+    html = scrape_do_fetch(url, geo="us", super_proxy=True)
+    if not html:
+        return []
+    soup = BeautifulSoup(html, "html.parser")
+    snippets = []
+    for div in soup.select(selectors)[:10]:
+        title_el = div.select_one(title_sel)
+        snippet_el = div.select_one(snippet_sel)
+        if title_el:
+            title = title_el.get_text(strip=True)
+            snippet = snippet_el.get_text(strip=True) if snippet_el else ""
+            link_el = div.select_one("a")
+            link = link_el.get("href") if link_el else ""
+            if title and len(title) > 5:
+                snippets.append({
+                    "title": title[:140],
+                    "snippet": snippet[:220],
+                    "link": link,
+                    "engine": engine
+                })
+    return snippets
 
-      const [libApi, callApi, usaApi, cnamText, backendData] = await Promise.all(promises);
-
-      renderResults(raw, clientData, libApi, callApi, usaApi, cnamText, backendData);
-      btn.disabled = false;
+def scrape_tellows(digits):
+    """Scrape Tellows page for user comments and tags."""
+    if not SCRAPEDO_TOKEN:
+        return None
+    url = f"https://www.tellows.com/num/{digits}"
+    html = scrape_do_fetch(url)
+    if not html:
+        return None
+    soup = BeautifulSoup(html, "html.parser")
+    text = soup.get_text(" ", strip=True)
+    # Extract score and comments if present
+    score_m = re.search(r"Score[:\s]+(\d+)", text, re.I)
+    comments = []
+    for c in soup.select(".comment, .review, div.comment-body")[:5]:
+        ct = c.get_text(strip=True)
+        if ct and len(ct) > 10:
+            comments.append(ct[:180])
+    return {
+        "score": score_m.group(1) if score_m else None,
+        "comments": comments
     }
 
-    function renderResults(raw, client, lib, call, usa, cnamText, backend) {
-      if (!client && !lib && !call && !usa && !backend) {
-        resultsDiv.innerHTML = '<div class="error">Could not parse or look up this number. Try including the country code (e.g. +1 or +44).</div>';
-        return;
-      }
+@app.route("/lookup", methods=["GET", "POST"])
+def lookup():
+    data = request.get_json(silent=True) or request.args
+    number = data.get("number", "").strip()
+    if not number:
+        return jsonify({"error": "number required"}), 400
 
-      const cnamName = (typeof cnamText === 'string' && cnamText.trim() && !cnamText.includes('error') && !cnamText.includes('rate') && cnamText.length < 50) 
-        ? cnamText.trim() 
-        : null;
+    digits = re.sub(r"\D", "", number)
+    if len(digits) < 10:
+        return jsonify({"error": "invalid number"}), 400
 
-      const data = {
-        number: client?.e164 || lib?.formats?.e164 || call?.number || raw,
-        international: client?.international || lib?.formats?.international || call?.international,
-        national: client?.national || lib?.formats?.national || call?.national,
-        country: client?.country || lib?.country || call?.country_iso || 'Unknown',
-        countryName: call?.country || '',
-        type: (lib?.type || client?.type || call?.number_type || 'unknown').toString().toLowerCase().replace(/_/g, ' '),
-        valid: client?.valid ?? lib?.is_valid ?? call?.is_valid ?? false,
-        carrier: lib?.carrier || call?.carrier || usa?.location?.carrier || backend?.carrier || 'Not available',
-        location: lib?.geo_name || call?.location || (usa?.location ? `${usa.location.city || ''}, ${usa.location.state || ''}`.trim() : '') || backend?.location || 'Not available',
-        timezone: client?.timezone || lib?.timezone || (call?.timezones && call.timezones[0]) || backend?.timezone || 'Not available',
-        spamScore: call?.reports?.spam_score ?? null,
-        spamReports: call?.reports?.total ?? 0,
-        lastReported: call?.reports?.last_reported_at,
-        ftcComplaints: usa?.complaints?.total || 0,
-        robocalls: usa?.complaints?.robocalls || 0,
-        topSubjects: usa?.complaints?.top_subjects || [],
-        cnam: cnamName || backend?.cnam || null,
-        publicName: backend?.name || null,
-        publicAddress: backend?.address || null,
-        backendSources: backend?.sources || [],
-        backendNotes: backend?.notes || [],
-        searchResults: backend?.search_results || [],
-        tellows: backend?.tellows || null,
-        whatsappName: backend?.whatsapp_name || null,
-        backendConnected: !!backend
-      };
+    # Normalize to 10-digit US for people search sites
+    national = digits[-10:]
+    e164 = "+" + digits if not digits.startswith("1") else "+" + digits
 
-      // Clean location
-      if (data.location === ',') data.location = 'Not available';
-
-      // Prepare search-friendly number formats
-      const e164 = data.number || '';
-      const digitsOnly = e164.replace(/\D/g, '');
-      const nationalDigits = (client?.nationalNumber || digitsOnly.slice(-10));
-      const country = (data.country || '').toUpperCase();
-
-      // Generate common number format variations for public searches
-      const variations = new Set();
-      if (e164) variations.add(e164);
-      if (data.international) variations.add(data.international);
-      if (data.national) variations.add(data.national);
-      if (digitsOnly) {
-        variations.add(digitsOnly);
-        if (digitsOnly.startsWith('0') && digitsOnly.length > 9) variations.add(digitsOnly.slice(1));
-      }
-      if (client?.nationalNumber) variations.add(client.nationalNumber);
-      // Common spaced / dashed versions
-      if (nationalDigits && nationalDigits.length >= 9) {
-        const n = nationalDigits;
-        if (n.length === 10) variations.add(`${n.slice(0,3)} ${n.slice(3,6)} ${n.slice(6)}`);
-        if (n.length === 10) variations.add(`${n.slice(0,3)}-${n.slice(3,6)}-${n.slice(6)}`);
-        if (n.length === 9) variations.add(`${n.slice(0,2)} ${n.slice(2,5)} ${n.slice(5)}`);
-      }
-
-      const varList = Array.from(variations).filter(Boolean).slice(0, 8);
-      const quoted = varList.map(v => `"${v}"`).join(' OR ');
-
-      const publicSearchLinks = [
-        { name: 'Google (all formats)', url: `https://www.google.com/search?q=${encodeURIComponent(quoted)}` },
-        { name: 'Facebook public posts', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:facebook.com')}` },
-        { name: 'Facebook direct', url: `https://www.facebook.com/search/posts/?q=${encodeURIComponent(e164 || digitsOnly)}` },
-        { name: 'X / Twitter', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:x.com OR site:twitter.com')}` },
-        { name: 'Instagram', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:instagram.com')}` },
-        { name: 'LinkedIn', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:linkedin.com')}` },
-        { name: 'DuckDuckGo (all formats)', url: `https://duckduckgo.com/?q=${encodeURIComponent(quoted)}` }
-      ];
-
-      // Universal links
-      const links = [
-        { name: 'Google', url: `https://www.google.com/search?q=${encodeURIComponent('"' + e164 + '" OR "' + (data.international || '') + '" phone')}` },
-        { name: 'DuckDuckGo', url: `https://duckduckgo.com/?q=${encodeURIComponent(e164 + ' phone number')}` },
-        { name: 'Truecaller', url: `https://www.truecaller.com/search/${country.toLowerCase() || 'us'}/${digitsOnly}` },
-        { name: 'Tellows', url: `https://www.tellows.com/num/${digitsOnly}` },
-        { name: 'Bing', url: `https://www.bing.com/search?q=${encodeURIComponent('"' + e164 + '"')}` }
-      ];
-
-      // Country-specific
-      if (country === 'US' || country === 'CA') {
-        links.push(
-          { name: 'Whitepages', url: `https://www.whitepages.com/phone/${nationalDigits}` },
-          { name: 'TruePeopleSearch', url: `https://www.truepeoplesearch.com/resultphone?phoneno=${nationalDigits}` },
-          { name: 'FastPeopleSearch', url: `https://www.fastpeoplesearch.com/${nationalDigits}` },
-          { name: 'USPhoneBook', url: `https://www.usphonebook.com/${nationalDigits.slice(0,3)}-${nationalDigits.slice(3,6)}-${nationalDigits.slice(6)}` },
-          { name: 'SpyDialer', url: 'https://www.spydialer.com/' },
-          { name: 'That’s Them', url: `https://thatsthem.com/phone/${nationalDigits}` }
-        );
-        if (country === 'CA') links.push({ name: 'Canada 411', url: `https://www.canada411.ca/search/?stype=si&what=${nationalDigits}` });
-      } else if (country === 'GB') {
-        links.push(
-          { name: '192.com', url: `https://www.192.com/atoz/people/phone/${nationalDigits}/` },
-          { name: 'BT Directory', url: `https://www.thephonebook.bt.com/` }
-        );
-      } else if (country === 'AU') {
-        links.push({ name: 'Whitepages AU', url: `https://www.whitepages.com.au/` });
-      } else if (country === 'DE') {
-        links.push({ name: 'Das Telefonbuch', url: 'https://www.dastelefonbuch.de/' });
-      } else if (country === 'FR') {
-        links.push({ name: 'PagesJaunes', url: 'https://www.pagesjaunes.fr/' });
-      } else {
-        links.push(
-          { name: 'Phone Book of the World', url: 'https://phonebookoftheworld.com/' },
-          { name: 'International Directory Search', url: `https://www.google.com/search?q=${encodeURIComponent(e164 + ' reverse phone lookup OR directory OR white pages')}` }
-        );
-      }
-
-      let html = `
-        <div style="margin-bottom: 1rem; text-align: center;">
-          <span class="badge ${data.backendConnected ? 'valid' : 'invalid'}">${data.backendConnected ? 'BACKEND CONNECTED' : 'BACKEND OFFLINE'}</span>
-          &nbsp;
-          <span class="badge ${data.valid ? 'valid' : 'invalid'}">${data.valid ? 'VALID NUMBER' : 'INVALID / UNPARSEABLE'}</span>
-          &nbsp;
-          <span class="badge ${data.type.includes('mobile') ? 'mobile' : 'landline'}">${data.type.toUpperCase()}</span>
-          ${data.spamScore !== null ? `<span class="badge ${data.spamScore > 30 ? 'spam' : 'safe'}">SPAM SCORE: ${data.spamScore}/100</span>` : ''}
-          ${data.ftcComplaints > 0 ? `<span class="badge spam">FTC COMPLAINTS: ${data.ftcComplaints}</span>` : ''}
-        </div>
-        <div style="text-align: center; margin-bottom: 1rem;">
-          <button id="copyBtn" style="background:#334155; padding:0.6rem 1.2rem; font-size:0.95rem;">Copy Number</button>
-        </div>
-        <div class="grid">
-          <div class="info-card">
-            <h3>E.164 Format</h3>
-            <p>${data.number || '—'}</p>
-          </div>
-          <div class="info-card">
-            <h3>International</h3>
-            <p>${data.international || '—'}</p>
-          </div>
-          <div class="info-card">
-            <h3>National</h3>
-            <p>${data.national || '—'}</p>
-          </div>
-          <div class="info-card">
-            <h3>Country</h3>
-            <p>${data.country}${data.countryName ? ' (' + data.countryName + ')' : ''}</p>
-          </div>
-        <div class="info-card">
-            <h3>Location / Area</h3>
-            <p>${data.location}</p>
-            ${data.number && data.number.includes('555') ? '<small style="color:var(--muted);">555 numbers are reserved/fictional — limited data</small>' : ''}
-          </div>
-          <div class="info-card">
-            <h3>Carrier / Operator</h3>
-            <p>${data.carrier}</p>
-          </div>
-          <div class="info-card">
-            <h3>Timezone</h3>
-            <p>${data.timezone}</p>
-          </div>
-          <div class="info-card">
-            <h3>Public Name (scraped)</h3>
-            <p>${data.publicName || data.cnam || 'Not found'}</p>
-          </div>
-          ${data.publicAddress ? `<div class="info-card"><h3>Address</h3><p>${data.publicAddress}</p></div>` : ''}
-          <div class="info-card">
-            <h3>Caller ID Name (CNAM)</h3>
-            <p>${data.cnam || 'Not available'}</p>
-          </div>
-          ${data.whatsappName ? `<div class="info-card"><h3>WhatsApp Business</h3><p>${data.whatsappName}</p></div>` : ''}
-          ${data.tellows ? `
-            <div class="info-card">
-              <h3>Tellows</h3>
-              <p>${data.tellows.score ? 'Score: ' + data.tellows.score : 'Reports found'}</p>
-              ${data.tellows.comments && data.tellows.comments.length ? `<div style="font-size:0.75rem; margin-top:0.3rem;">${data.tellows.comments.slice(0,2).map(c => '• ' + c).join('<br>')}</div>` : ''}
-            </div>
-          ` : ''}
-        </div>
-
-        <div style="margin-top: 1.5rem;">
-          <h3 style="margin: 0 0 0.75rem 0; font-size: 1rem; color: var(--muted);">Public Posts & Mentions</h3>
-          ${data.searchResults.length ? `
-            <div style="margin-bottom: 1rem;">
-              <p style="font-size: 0.85rem; color: var(--success); margin-bottom: 0.5rem;">
-                Automatically found ${data.searchResults.length} public results via backend:
-              </p>
-              <div style="display: flex; flex-direction: column; gap: 0.6rem;">
-                ${data.searchResults.map(r => `
-                  <div style="background:#0f172a; border:1px solid var(--border); border-radius:0.5rem; padding:0.75rem;">
-                    <div style="font-weight:600; font-size:0.9rem;">${r.title || ''}</div>
-                    <div style="font-size:0.8rem; color:var(--muted); margin:0.25rem 0;">${r.snippet || ''}</div>
-                    ${r.link ? `<a href="${r.link}" target="_blank" rel="noopener" style="font-size:0.75rem; color:var(--accent);">Open source</a>` : ''}
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          ` : `
-            <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem;">
-              ${data.backendNotes.includes('No SCRAPEDO_TOKEN') ? 'Backend running but no Scrape.do token — start it with the token to auto-fetch results.' : 'No automatic public results found. Use the links below or ensure the backend is running with Scrape.do token.'}
-            </p>
-          `}
-          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem;">
-            Manual search links (common formats):
-          </p>
-          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
-            ${publicSearchLinks.map(l => `<a href="${l.url}" target="_blank" rel="noopener" style="background:#1e3a5f; border:1px solid #3b82f6; color:var(--text); padding:0.4rem 0.8rem; border-radius:0.5rem; text-decoration:none; font-size:0.85rem;">${l.name}</a>`).join('')}
-          </div>
-          <details style="font-size:0.8rem; color:var(--muted);">
-            <summary>Formats being searched</summary>
-            <div style="margin-top:0.4rem;">${varList.map(v => `<code style="background:#0f172a; padding:0.15rem 0.4rem; border-radius:0.3rem; margin-right:0.3rem;">${v}</code>`).join('')}</div>
-          </details>
-        </div>
-
-        <div style="margin-top: 1.5rem;">
-          <h3 style="margin: 0 0 0.75rem 0; font-size: 1rem; color: var(--muted);">Public Directory Lookups</h3>
-          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 0.75rem;">
-            ${data.publicName ? 'Name found via backend scrape. ' : 'Backend not running or no name found. '}
-            Directory links below still work for manual checks.
-            ${data.backendNotes.length ? '<br><small>' + data.backendNotes.join('<br>') + '</small>' : ''}
-          </p>
-          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
-            ${links.map(l => `<a href="${l.url}" target="_blank" rel="noopener" style="background:#0f172a; border:1px solid var(--border); color:var(--text); padding:0.4rem 0.8rem; border-radius:0.5rem; text-decoration:none; font-size:0.85rem;">${l.name}</a>`).join('')}
-          </div>
-        </div>
-      `;
-
-      if (data.topSubjects && data.topSubjects.length) {
-        html += `<div style="margin-top:1rem; font-size:0.85rem; color:var(--muted);">Top FTC complaint subjects: ${data.topSubjects.slice(0,3).join(', ')}</div>`;
-      }
-
-      resultsDiv.innerHTML = html;
-
-      // Copy button handler
-      const copyBtn = document.getElementById('copyBtn');
-      if (copyBtn && data.number) {
-        copyBtn.onclick = () => {
-          navigator.clipboard.writeText(data.number).then(() => {
-            copyBtn.textContent = 'Copied!';
-            setTimeout(() => copyBtn.textContent = 'Copy Number', 1500);
-          }).catch(() => {
-            // Fallback for older browsers
-            const ta = document.createElement('textarea');
-            ta.value = data.number;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand('copy');
-            document.body.removeChild(ta);
-            copyBtn.textContent = 'Copied!';
-            setTimeout(() => copyBtn.textContent = 'Copy Number', 1500);
-          });
-        };
-      }
+    results = {
+        "number": e164,
+        "sources": [],
+        "name": None,
+        "address": None,
+        "carrier": None,
+        "location": None,
+        "cnam": None,
+        "spam": None,
+        "notes": [],
+        "search_results": [],
+        "tellows": None,
+        "whatsapp_name": None
     }
 
-    // Quick example buttons could be added later
-  </script>
-</body>
-</html>
+    # 1. Free APIs (always try)
+    try:
+        # CallTracer
+        r = requests.get(f"https://calltracer.io/api/lookup/{digits}", timeout=8)
+        if r.ok:
+            ct = r.json()
+            results["sources"].append("CallTracer")
+            results["carrier"] = ct.get("carrier") or results["carrier"]
+            results["location"] = ct.get("location") or results["location"]
+            results["spam"] = ct.get("reports", {})
+            if ct.get("timezones"):
+                results["timezone"] = ct["timezones"][0]
+    except Exception as e:
+        results["notes"].append(f"CallTracer failed: {e}")
+
+    try:
+        # libphonenumberapi (extra carrier/geo)
+        r = requests.get(f"https://libphonenumberapi.com/api/phone-numbers/%2B{digits}", timeout=6)
+        if r.ok:
+            lib = r.json()
+            results["sources"].append("libphonenumberapi")
+            results["carrier"] = lib.get("carrier") or results["carrier"]
+            results["location"] = lib.get("geo_name") or results["location"]
+            results["timezone"] = lib.get("timezone") or results.get("timezone")
+    except:
+        pass
+
+    try:
+        # FreeCNAM
+        r = requests.get(f"https://freecnam.org/dip?q={digits}", timeout=6)
+        if r.ok and r.text and len(r.text.strip()) < 40 and "error" not in r.text.lower():
+            results["cnam"] = r.text.strip()
+            results["sources"].append("FreeCNAM")
+    except:
+        pass
+
+    # 2. People search sites via Scrape.do (if token present)
+    if SCRAPEDO_TOKEN:
+        try:
+            # TruePeopleSearch reverse phone
+            tps_url = f"https://www.truepeoplesearch.com/resultphone?phoneno={national}"
+            html = scrape_do_fetch(tps_url)
+            parsed = parse_truepeoplesearch(html)
+            if parsed and parsed.get("name"):
+                results["name"] = parsed["name"]
+                results["address"] = parsed.get("address")
+                results["sources"].append("TruePeopleSearch")
+                results["notes"].append("Name from TruePeopleSearch (public records)")
+        except Exception as e:
+            results["notes"].append(f"TruePeopleSearch error: {e}")
+
+        try:
+            # USPhoneBook reverse phone
+            if not results["name"]:
+                formatted = f"{national[:3]}-{national[3:6]}-{national[6:]}"
+                upb_url = f"https://www.usphonebook.com/{formatted}"
+                html = scrape_do_fetch(upb_url, super_proxy=False)
+                parsed = parse_usphonebook(html)
+                if parsed and parsed.get("name"):
+                    results["name"] = parsed["name"]
+                    results["address"] = parsed.get("address")
+                    results["sources"].append("USPhoneBook")
+        except Exception as e:
+            results["notes"].append(f"USPhoneBook error: {e}")
+    else:
+        results["notes"].append(
+            "No SCRAPEDO_TOKEN set. Full name/address lookup requires a free token from https://scrape.do "
+            "(1000 credits/month). Set the env var and restart the backend."
+        )
+
+    # 3. Multi-engine search for number variations + aggressive queries
+    if SCRAPEDO_TOKEN:
+        variations = [e164, digits, national]
+        base_query = " OR ".join(f'"{v}"' for v in variations if v)
+
+        all_snippets = []
+        for engine in ["google", "duckduckgo", "bing"]:
+            snips = search_engine_snippets(engine, base_query)
+            all_snippets.extend(snips)
+
+        # Extra targeted queries
+        for extra in [f'{base_query} facebook', f'{base_query} name', f'{base_query} "who is"']:
+            snips = search_engine_snippets("google", extra)
+            all_snippets.extend(snips[:3])
+
+        # Deduplicate by title and filter out other lookup services
+        seen = set()
+        unique = []
+        junk_keywords = [
+            "reverse phone", "who called", "phone lookup", "caller id",
+            "whitepages", "spokeo", "truecaller", "robokiller", "spydialer",
+            "truepeoplesearch", "fastpeoplesearch", "usphonebook", "tellows",
+            "directory 411", "whocalled", "free reverse"
+        ]
+        for s in all_snippets:
+            title_lower = s["title"].lower()
+            snippet_lower = (s.get("snippet") or "").lower()
+            combined = title_lower + " " + snippet_lower
+            # Skip if it's clearly just another lookup tool
+            if any(k in combined for k in junk_keywords):
+                continue
+            key = s["title"][:60].lower()
+            if key not in seen and len(s["title"]) > 8:
+                seen.add(key)
+                unique.append(s)
+        results["search_results"] = unique[:12]
+        if unique:
+            results["sources"].append("Google/DuckDuckGo/Bing")
+            results["notes"].append(f"Found {len(unique)} public results (lookup sites filtered)")
+        else:
+            results["notes"].append("Search results were mostly other lookup services — no unique public mentions found")
+
+        # Tellows
+        tellows = scrape_tellows(digits)
+        if tellows:
+            results["tellows"] = tellows
+            results["sources"].append("Tellows")
+            results["notes"].append("Tellows spam/comments scraped")
+
+        # Simple WhatsApp Business check (public profile page)
+        wa_url = f"https://wa.me/{digits}"
+        wa_html = scrape_do_fetch(wa_url)
+        if wa_html and "business" in wa_html.lower():
+            soup = BeautifulSoup(wa_html, "html.parser")
+            name_el = soup.select_one("title, h1, .business-name")
+            if name_el:
+                results["whatsapp_name"] = name_el.get_text(strip=True)[:80]
+                results["sources"].append("WhatsApp")
+                results["notes"].append("Possible WhatsApp Business name found")
+
+    # Fallback message
+    if not results["name"] and not results["cnam"] and not results["search_results"]:
+        results["notes"].append(
+            "No public name found in free sources. Try the directory links in the frontend, "
+            "or add a Scrape.do token for automated TruePeopleSearch/USPhoneBook lookups."
+        )
+
+    return jsonify(results)
+
+@app.route("/health")
+def health():
+    return jsonify({
+        "status": "ok",
+        "scrapedo_configured": bool(SCRAPEDO_TOKEN),
+        "message": "Set SCRAPEDO_TOKEN env var for full people-search integration"
+    })
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    print(f"Starting Phone Lookup Backend on port {port}")
+    print(f"Scrape.do token: {'SET' if SCRAPEDO_TOKEN else 'NOT SET (limited mode)'}")
+    app.run(host="0.0.0.0", port=port, debug=False)
