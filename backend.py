@@ -575,6 +575,13 @@ def check_provider(name, url, params, headers, number):
         }
 
     except requests.HTTPError as error:
+                logger.warning(
+            "%s API returned HTTP %s",
+            name,
+            error.response.status_code
+            if error.response is not None
+            else "unknown"
+        )
 
         code = (
             error.response.status_code
