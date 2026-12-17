@@ -2,18 +2,11 @@
 
 """
 GLOBAL PHONE LOOKUP
-Version 5.1
+Version 5.2
 
-GitHub + Render deployment
+Flask backend for GitHub + Render.
 
-Required packages:
-    flask
-    requests
-    beautifulsoup4
-    phonenumbers
-    gunicorn
-
-Render start command:
+Start command:
     gunicorn backend:app
 
 Environment variables:
@@ -22,24 +15,21 @@ Environment variables:
     VERIPHONE_KEY
     LATITUDE_KEY
 
-Features:
-    - International number validation
-    - Format and activity status
-    - Carrier information
-    - Public web searching
-    - Business listing identification
-    - Source verification
-    - Irrelevant result filtering
-    - Provider cross-checking
-    - API error logging
+Search modes:
+    standard - two Brave queries
+    deep     - up to seven Brave queries
 
-The application does not verify private subscriber
-identity or determine live device location.
+Deep Search is optional and never runs automatically.
+
+The application does not identify private subscribers,
+track devices or establish current number ownership.
 """
 
 import os
 import re
 import logging
+import ipaddress
+import socket
 
 from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -71,8 +61,9 @@ from flask import (
 app = Flask(__name__)
 
 logging.basicConfig(level=logging.INFO)
-
 logger = logging.getLogger(__name__)
+
+VERSION = "5.2"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -109,14 +100,18 @@ LATITUDE_URL = (
 )
 
 MAX_RESULTS = 20
-
 MAX_PAGE_CHECKS = 6
 
 REQUEST_TIMEOUT = 10
 
+STANDARD_QUERY_LIMIT = 2
+DEEP_QUERY_LIMIT = 7
+
+SEARCH_WORKERS = 3
+
 
 # ============================================================
-# FILTER CONFIGURATION
+# SEARCH FILTER CONFIGURATION
 # ============================================================
 
 BLOCKED_DOMAINS = {
@@ -169,7 +164,12 @@ def health():
 
     return jsonify({
         "status": "ok",
-        "version": "5.1",
+        "version": VERSION,
+        "search_modes": [
+            "standard",
+            "deep"
+        ],
+        "deep_search_enabled": True,
         "configured": {
             "BRAVE_SEARCH_API_KEY": bool(BRAVE_KEY),
             "SCRAPEDO_TOKEN": bool(SCRAPEDO_TOKEN),
@@ -260,8 +260,63 @@ def is_business_url(url):
         return False
 
 
+def safe_public_url(url):
+
+    """
+    Reject non-HTTPS URLs, credentials and obvious
+    local or private IP destinations.
+
+    Public-page retrieval is additionally restricted
+    to the configured business-domain allowlist.
+    """
+
+    try:
+
+        parsed = urlparse(url)
+
+        if parsed.scheme != "https":
+            return False
+
+        if not parsed.hostname:
+            return False
+
+        if parsed.username or parsed.password:
+            return False
+
+        if parsed.port not in (None, 443):
+            return False
+
+        hostname = parsed.hostname.lower()
+
+        if hostname in (
+            "localhost",
+            "localhost.localdomain"
+        ):
+            return False
+
+        if hostname.endswith(".local"):
+            return False
+
+        try:
+
+            address = ipaddress.ip_address(hostname)
+
+            if not address.is_global:
+                return False
+
+        except ValueError:
+
+            pass
+
+        return True
+
+    except (ValueError, TypeError):
+
+        return False
+
+
 # ============================================================
-# NUMBER NORMALIZATION
+# PHONE NUMBER NORMALIZATION
 # ============================================================
 
 def normalize_number(raw, region="ZA"):
@@ -308,7 +363,8 @@ def normalize_number(raw, region="ZA"):
     type_names = {
         PhoneNumberType.FIXED_LINE: "Fixed line",
         PhoneNumberType.MOBILE: "Mobile",
-        PhoneNumberType.FIXED_LINE_OR_MOBILE: "Fixed line or mobile",
+        PhoneNumberType.FIXED_LINE_OR_MOBILE:
+            "Fixed line or mobile",
         PhoneNumberType.VOIP: "VoIP",
         PhoneNumberType.TOLL_FREE: "Toll-free",
         PhoneNumberType.PREMIUM_RATE: "Premium rate",
@@ -378,6 +434,11 @@ def normalize_number(raw, region="ZA"):
 
 def number_variations(info):
 
+    """
+    Variations used to recognise the number in
+    indexed snippets and verified public pages.
+    """
+
     values = [
         info["e164"],
         info["international"],
@@ -386,23 +447,154 @@ def number_variations(info):
         digits_only(info["national"])
     ]
 
-    if info["country"] == "ZA":
+    national = digits_only(info["national"])
 
-        national = digits_only(info["national"])
+    if info["country"] == "ZA" and len(national) == 10:
 
-        if len(national) == 10:
+        values.extend([
+            national[:3] + " " +
+            national[3:6] + " " +
+            national[6:],
 
-            values.extend([
-                national[:3] + " " +
-                national[3:6] + " " +
-                national[6:],
-
-                national[:3] + "-" +
-                national[3:6] + "-" +
-                national[6:]
-            ])
+            national[:3] + "-" +
+            national[3:6] + "-" +
+            national[6:]
+        ])
 
     return list(dict.fromkeys(values))
+
+
+# ============================================================
+# SEARCH QUERY GENERATION - NEW IN V5.2
+# ============================================================
+
+def generate_search_queries(info, mode="standard"):
+
+    """
+    Standard:
+        Up to two queries.
+
+    Deep:
+        Up to seven distinct queries.
+
+    The exact number is quoted in each query.
+    No broad name or identity searches are performed.
+    """
+
+    e164 = info["e164"]
+
+    international = info["international"]
+
+    national = info["national"]
+
+    national_digits = digits_only(national)
+
+    international_digits = digits_only(e164)
+
+    standard_variations = [
+        e164,
+        national
+    ]
+
+    if mode == "standard":
+
+        variations = standard_variations
+
+        limit = STANDARD_QUERY_LIMIT
+
+    else:
+
+        country_code = ""
+
+        if e164.startswith("+") and national_digits:
+
+            international_digits_raw = digits_only(e164)
+
+            national_without_trunk = national_digits
+
+            if national_without_trunk.startswith("0"):
+
+                national_without_trunk = (
+                    national_without_trunk[1:]
+                )
+
+            if international_digits_raw.endswith(
+                national_without_trunk
+            ):
+
+                country_code = international_digits_raw[
+                    :len(international_digits_raw)
+                    - len(national_without_trunk)
+                ]
+
+        international_hyphenated = ""
+
+        if country_code:
+
+            remaining = international_digits[
+                len(country_code):
+            ]
+
+            if len(remaining) >= 7:
+
+                international_hyphenated = (
+                    "+"
+                    + country_code
+                    + "-"
+                    + remaining[:2]
+                    + "-"
+                    + remaining[2:5]
+                    + "-"
+                    + remaining[5:]
+                )
+
+        national_hyphenated = ""
+
+        if len(national_digits) >= 9:
+
+            national_hyphenated = (
+                national_digits[:3]
+                + "-"
+                + national_digits[3:6]
+                + "-"
+                + national_digits[6:]
+            )
+
+        variations = [
+            e164,
+            national,
+            national_digits,
+            international,
+            international_digits,
+            national_hyphenated,
+            international_hyphenated
+        ]
+
+        limit = DEEP_QUERY_LIMIT
+
+    unique = []
+    seen = set()
+
+    for variation in variations:
+
+        variation = str(variation or "").strip()
+
+        if not variation:
+            continue
+
+        if variation in seen:
+            continue
+
+        seen.add(variation)
+
+        unique.append(
+            '"' + variation + '"'
+        )
+
+        if len(unique) >= limit:
+            break
+
+    return unique
 
 
 # ============================================================
@@ -447,6 +639,7 @@ def is_irrelevant_result(item, variations):
         return True
 
     title = clean_text(item.get("title", ""))
+
     snippet = clean_text(item.get("snippet", ""))
 
     combined = (title + " " + snippet).lower()
@@ -473,8 +666,6 @@ def is_irrelevant_result(item, variations):
     }
 
     unrelated = distinct_numbers - searched_numbers
-
-    # Detect consecutive number-listing pages.
 
     for searched in searched_numbers:
 
@@ -725,7 +916,9 @@ def brave_search(query, country):
 
     response.raise_for_status()
 
-    return response.json().get(
+    data = response.json()
+
+    return data.get(
         "web", {}
     ).get(
         "results", []
@@ -737,6 +930,9 @@ def brave_search(query, country):
 # ============================================================
 
 def fetch_business_page(url):
+
+    if not safe_public_url(url):
+        return None
 
     if not is_business_url(url):
         return None
@@ -761,14 +957,19 @@ def fetch_business_page(url):
                 timeout=10,
                 allow_redirects=False,
                 headers={
-                    "User-Agent": "PublicPhoneLookup/5.1"
+                    "User-Agent": "PublicPhoneLookup/5.2"
                 }
             )
 
         response.raise_for_status()
 
-        if not SCRAPEDO_TOKEN and response.url != url:
-            return None
+        if not SCRAPEDO_TOKEN:
+
+            if response.is_redirect:
+                return None
+
+            if response.url != url:
+                return None
 
         soup = BeautifulSoup(
             response.text[:350000],
@@ -794,47 +995,77 @@ def fetch_business_page(url):
 
 
 # ============================================================
-# PUBLIC WEB SEARCH
+# PUBLIC WEB SEARCH - V5.2
 # ============================================================
 
-def search_public_mentions(info):
+def search_public_mentions(info, mode="standard"):
+
+    if mode not in ("standard", "deep"):
+
+        mode = "standard"
 
     if not BRAVE_KEY:
 
         return [], (
             "Brave Search API key not configured."
-        )
+        ), {
+            "mode": mode,
+            "queries_attempted": 0,
+            "queries_succeeded": 0,
+            "queries_failed": 0
+        }
 
     variations = number_variations(info)
 
-    # Two searches per lookup to limit API usage.
-
-    queries = [
-        f'"{info["e164"]}"',
-        f'"{info["national"]}"'
-    ]
+    queries = generate_search_queries(
+        info,
+        mode
+    )
 
     raw_results = []
     errors = []
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
+    queries_succeeded = 0
+    queries_failed = 0
 
-        futures = [
+    workers = min(
+        SEARCH_WORKERS,
+        len(queries)
+    )
+
+    if workers < 1:
+        workers = 1
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+
+        futures = {
             executor.submit(
                 brave_search,
                 query,
                 info["country"]
-            )
-            for query in dict.fromkeys(queries)
-        ]
+            ): query
+            for query in queries
+        }
 
         for future in as_completed(futures):
 
             try:
 
-                raw_results.extend(
-                    future.result()
-                )
+                results = future.result()
+
+                if isinstance(results, list):
+
+                    raw_results.extend(results)
+
+                    queries_succeeded += 1
+
+                else:
+
+                    queries_failed += 1
+
+                    errors.append(
+                        "Invalid provider response"
+                    )
 
             except requests.HTTPError as error:
 
@@ -844,28 +1075,51 @@ def search_public_mentions(info):
                     else "unknown"
                 )
 
-                errors.append(f"HTTP {code}")
+                queries_failed += 1
 
-            except (requests.RequestException, ValueError):
+                errors.append(
+                    f"HTTP {code}"
+                )
 
-                errors.append("Provider unavailable")
+                logger.warning(
+                    "Brave Search returned HTTP %s",
+                    code
+                )
+
+            except (requests.RequestException, ValueError) as error:
+
+                queries_failed += 1
+
+                errors.append(
+                    "Provider unavailable"
+                )
+
+                logger.warning(
+                    "Brave Search unavailable: %s",
+                    type(error).__name__
+                )
+
+    search_metadata = {
+        "mode": mode,
+        "queries_attempted": len(queries),
+        "queries_succeeded": queries_succeeded,
+        "queries_failed": queries_failed
+    }
 
     candidates = []
     seen = set()
 
     for item in raw_results:
 
+        if not isinstance(item, dict):
+            continue
+
         url = item.get("url", "")
 
-        parsed = urlparse(url)
-
-        if (
-            parsed.scheme != "https"
-            or not parsed.hostname
-            or parsed.username
-            or parsed.password
-        ):
+        if not safe_public_url(url):
             continue
+
+        parsed = urlparse(url)
 
         if is_blocked_domain(url):
             continue
@@ -897,7 +1151,10 @@ def search_public_mentions(info):
 
         searchable_text = " ".join(
             [title, snippet]
-            + [clean_text(x) for x in extras[:5]]
+            + [
+                clean_text(value)
+                for value in extras[:5]
+            ]
         )
 
         snippet_match = exact_number_match(
@@ -1006,28 +1263,61 @@ def search_public_mentions(info):
             "page_verified": item["page_verified"]
         })
 
+    mode_label = (
+        "Deep Search"
+        if mode == "deep"
+        else "Standard Search"
+    )
+
+    query_summary = (
+        f"{mode_label}: "
+        f"{len(queries)} queries attempted; "
+        f"{queries_succeeded} succeeded; "
+        f"{queries_failed} failed."
+    )
+
     if output:
 
         note = (
             f"Found {len(output)} relevant public web mentions "
-            "containing the complete telephone number."
+            "containing the complete telephone number. "
+            + query_summary
         )
 
-    elif errors and not raw_results:
+        if queries_failed:
+
+            note += (
+                " Some search queries failed, so results "
+                "may be incomplete."
+            )
+
+    elif queries_succeeded == 0:
 
         note = (
             "Search provider error: "
             + ", ".join(sorted(set(errors)))
+            + ". "
+            + query_summary
+        )
+
+    elif queries_failed:
+
+        note = (
+            "Search partially unavailable: "
+            "No qualifying public mentions were returned "
+            "by the successful queries. "
+            + query_summary
         )
 
     else:
 
         note = (
             "No relevant exact-number public mentions returned "
-            "by the configured search index."
+            "by the configured search index. "
+            + query_summary
         )
 
-    return output, note
+    return output, note, search_metadata
 
 
 # ============================================================
@@ -1152,6 +1442,20 @@ def lookup():
         DEFAULT_REGION
     ).upper()
 
+    mode = request.args.get(
+        "mode",
+        "standard"
+    ).lower().strip()
+
+    if mode not in ("standard", "deep"):
+
+        return jsonify({
+            "error": (
+                "Invalid search mode. "
+                "Use standard or deep."
+            )
+        }), 400
+
     try:
 
         info = normalize_number(
@@ -1172,7 +1476,13 @@ def lookup():
             "checks": [],
             "mentions": [],
             "note": "Invalid numbering-plan format.",
-            "business": build_business_summary([])
+            "business": build_business_summary([]),
+            "search": {
+                "mode": mode,
+                "queries_attempted": 0,
+                "queries_succeeded": 0,
+                "queries_failed": 0
+            }
         })
 
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -1184,12 +1494,15 @@ def lookup():
 
         search_future = executor.submit(
             search_public_mentions,
-            info
+            info,
+            mode
         )
 
         checks = checks_future.result()
 
-        mentions, note = search_future.result()
+        mentions, note, search_metadata = (
+            search_future.result()
+        )
 
     business = build_business_summary(
         mentions
@@ -1200,7 +1513,8 @@ def lookup():
         "checks": checks,
         "mentions": mentions,
         "note": note,
-        "business": business
+        "business": business,
+        "search": search_metadata
     })
 
 
