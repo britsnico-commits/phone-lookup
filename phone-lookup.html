@@ -613,10 +613,16 @@ function displayProviders(checks) {
 
 
 function displayMentions(mentions, note) {
+    const publicStatus =
+        Array.isArray(mentions) && mentions.length > 0
+            ? "PUBLIC MENTIONS FOUND"
+            : "NO MATCH IN SEARCHED SOURCES";
 
+    $("searchNote").textContent =
+        "Public Identification Status: " + publicStatus +
+        "\n" + (note || "");
+      
     clearElement("publicResults");
-
-    $("searchNote").textContent = note || "";
 
     const items = mentions || [];
 
