@@ -583,7 +583,7 @@ def check_provider(name, url, params, headers, number):
             else "unknown"
         )
 
-        code = (
+                code = (
             error.response.status_code
             if error.response is not None
             else "unknown"
