@@ -1,14 +1,25 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<meta name="viewport"
+      content="width=device-width, initial-scale=1.0">
 
 <title>Public Phone Lookup</title>
 
 <style>
+
 :root {
     color-scheme: dark;
+    --background: #0d1728;
+    --panel: #1a2b42;
+    --border: #415875;
+    --text: #f2f6ff;
+    --muted: #c7d4e6;
+    --accent: #8fcaff;
 }
 
 * {
@@ -17,57 +28,66 @@
 
 body {
     margin: 0;
-    background: #0d1728;
-    color: #f2f6ff;
+    background: var(--background);
+    color: var(--text);
     font-family: Arial, sans-serif;
     line-height: 1.5;
 }
 
 main {
-    max-width: 900px;
+    max-width: 980px;
     margin: auto;
-    padding: 20px;
+    padding: 24px 16px 56px;
 }
 
 h1 {
-    text-align: center;
-    color: #69b3ff;
+    color: var(--accent);
+    font-size: 2rem;
+    margin-bottom: 5px;
 }
 
 h2 {
-    font-size: 1.2rem;
-    color: #8cc8ff;
+    color: var(--accent);
+    font-size: 1.25rem;
+    margin-top: 0;
 }
 
-.subtitle {
-    text-align: center;
-    color: #b9c9df;
+h3 {
+    font-size: 1.05rem;
+}
+
+.muted,
+small {
+    color: var(--muted);
 }
 
 section {
-    background: #1a2b42;
-    padding: 20px;
     margin: 18px 0;
-    border: 1px solid #42536a;
-    border-radius: 14px;
+    padding: 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
 }
 
 form {
     display: flex;
-    gap: 10px;
     flex-wrap: wrap;
+    gap: 10px;
 }
 
-input, select, button {
-    padding: 13px;
-    border-radius: 8px;
+input,
+select,
+button {
     font-size: 16px;
+    padding: 12px;
+    border-radius: 9px;
 }
 
-input, select {
-    background: #0d1728;
+input,
+select {
+    background: #0e1d32;
     color: white;
-    border: 1px solid #8394aa;
+    border: 1px solid #7188a3;
 }
 
 input {
@@ -76,113 +96,143 @@ input {
 }
 
 button {
-    background: #2579db;
+    background: #247ad9;
     border: none;
     color: white;
     font-weight: bold;
     cursor: pointer;
 }
 
-button:hover {
-    background: #1663bc;
-}
-
 button:disabled {
-    opacity: 0.5;
+    opacity: 0.6;
+    cursor: wait;
 }
 
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 a:focus-visible {
-    outline: 3px solid #ffcc66;
-}
-
-.item {
-    padding: 12px;
-    border-bottom: 1px solid #42536a;
-    overflow-wrap: anywhere;
-}
-
-.item:last-child {
-    border-bottom: none;
-}
-
-.card {
-    background: #102039;
-    border: 1px solid #344963;
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 10px;
-}
-
-.muted {
-    color: #c4d2e5;
-}
-
-small {
-    display: block;
-    color: #c4d2e5;
+    outline: 3px solid #ffd16c;
+    outline-offset: 2px;
 }
 
 a {
     color: #9bd1ff;
+    overflow-wrap: anywhere;
 }
 
-#results {
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.card {
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: #102139;
+    overflow-wrap: anywhere;
+}
+
+.field {
+    border-bottom: 1px solid #344c68;
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+}
+
+.field:last-child {
+    border-bottom: none;
+}
+
+.label {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--muted);
+}
+
+.value {
+    font-weight: bold;
+}
+
+.primary {
+    font-size: 1.9rem;
+    font-weight: bold;
+    color: #e7f6ff;
+    margin: 4px 0;
+}
+
+.notice {
+    border-left: 4px solid #ffc36a;
+    padding: 12px;
+    background: #342c21;
+}
+
+.hidden {
     display: none;
 }
 
 #status {
-    font-weight: bold;
+    min-height: 22px;
 }
 
-.badge {
-    display: inline-block;
-    padding: 5px 10px;
-    background: #304d6f;
-    border-radius: 20px;
-    margin: 4px;
-    font-size: 13px;
-}
-
-.warning {
-    border-left: 4px solid #ffbc52;
-    padding: 12px;
-    background: #352b1c;
-    border-radius: 6px;
+.source {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
 }
 
 @media (max-width: 600px) {
+
     form {
         flex-direction: column;
     }
 
-    input, select, button {
+    .grid {
+        grid-template-columns: 1fr;
+    }
+
+    button,
+    input,
+    select {
         width: 100%;
     }
+
+    .primary {
+        font-size: 1.4rem;
+    }
 }
+
 </style>
+
 </head>
 
 <body>
 
 <main>
 
-<h1>Global Phone Lookup</h1>
+<header>
 
-<p class="subtitle">
-    Public phone number information, provider cross-checking,
-    numbering metadata and publicly indexed web mentions.
-</p>
+    <h1>Global Phone Lookup</h1>
+
+    <p class="muted">
+        Public business identification, numbering information,
+        provider cross-checking and exact-number web evidence.
+    </p>
+
+</header>
+
+
+<!-- SEARCH -->
 
 <section>
 
-    <h2>Search Phone Number</h2>
+    <h2>Search a Phone Number</h2>
 
     <form id="searchForm">
 
         <select id="region" aria-label="Country">
+
             <option value="ZA">South Africa</option>
             <option value="US">United States</option>
             <option value="GB">United Kingdom</option>
@@ -191,19 +241,19 @@ a {
             <option value="IN">India</option>
             <option value="DE">Germany</option>
             <option value="FR">France</option>
+
         </select>
 
         <input
-            type="tel"
             id="phoneInput"
-            placeholder="e.g. +27 12 345 6789"
+            type="tel"
+            placeholder="e.g. 012 480 6400"
             autocomplete="off"
-            maxlength="64"
             required
             aria-label="Phone number"
         >
 
-        <button type="submit" id="searchButton">
+        <button id="searchButton" type="submit">
             Search
         </button>
 
@@ -212,37 +262,78 @@ a {
     <p id="status" role="status" aria-live="polite"></p>
 
     <small id="backendStatus">
-        Checking backend connection...
+        Checking backend...
     </small>
 
 </section>
 
-<div id="results">
+
+<!-- RESULTS -->
+
+<div id="results" class="hidden">
+
+
+    <!-- BUSINESS IDENTIFICATION -->
 
     <section>
-        <h2>Phone Number Information</h2>
-        <div id="numberInfo"></div>
+
+        <h2>Business Identification</h2>
+
+        <div id="businessName" class="primary">
+            Not found
+        </div>
+
+        <div id="businessStatus" class="muted"></div>
 
         <p class="muted">
-            Numbering area and original carrier information
-            do not establish a device's current location
+            Business names shown here are labels used by
+            public listings. They are not guaranteed
+            registered business names or proof of
+            current telephone-number ownership.
+        </p>
+
+        <div id="businessListings"></div>
+
+    </section>
+
+
+    <!-- NUMBER INFORMATION -->
+
+    <section>
+
+        <h2>Phone Number Information</h2>
+
+        <div id="numberInfo" class="grid"></div>
+
+        <p class="muted">
+            Numbering area and carrier metadata do not
+            establish a device's current location
             or its current owner.
         </p>
+
     </section>
 
+
+    <!-- PROVIDER CROSS-CHECK -->
+
     <section>
+
         <h2>Provider Cross-Check</h2>
 
+        <div id="providerResults" class="grid"></div>
+
         <p class="muted">
-            Results from different validation providers
-            are displayed separately so discrepancies
-            remain visible.
+            Differences between providers are displayed
+            rather than silently resolved.
         </p>
 
-        <div id="providerResults"></div>
     </section>
 
+
+    <!-- PUBLIC WEB RESULTS -->
+
     <section>
+
         <h2>Public Web Mentions</h2>
 
         <p id="searchNote" class="muted"></p>
@@ -252,214 +343,259 @@ a {
         <h3>Manual Public Searches</h3>
 
         <div id="manualLinks"></div>
+
     </section>
 
 </div>
+
+
+<!-- LEGAL NOTICE -->
 
 <section>
 
     <h2>Legal Disclaimer & Responsible Use</h2>
 
-    <div class="warning">
-
+    <p class="notice">
         This application is intended exclusively for
         lawful, legitimate and informational purposes.
 
         It must not be used for stalking, harassment,
-        intimidation, fraud, identity theft, unlawful
-        surveillance, invasive profiling or other
-        malicious or unlawful activities.
-
-    </div>
-
-    <p>
-        Users are responsible for complying with
-        applicable South African legislation,
-        including the Protection of Personal Information
-        Act 4 of 2013 (POPIA).
+        intimidation, fraud, identity theft,
+        unlawful surveillance, invasive profiling
+        or other malicious activities.
     </p>
 
     <p>
-        Publicly accessible information is not necessarily
+        Users must comply with applicable South African
+        legislation, including the Protection of Personal
+        Information Act 4 of 2013 (POPIA).
+    </p>
+
+    <p>
+        Publicly accessible information is not automatically
         unrestricted for further processing or disclosure.
     </p>
 
     <p>
-        Search results may be inaccurate, outdated,
-        incomplete or associated with a previous user
-        of a telephone number.
+        Search results may be incomplete, inaccurate
+        or outdated. A business listing does not establish
+        the identity of a private subscriber.
     </p>
 
     <p>
-        A publicly indexed reference to a telephone
-        number does not establish the identity of its
-        current subscriber.
-    </p>
-
-    <p>
-        The application does not provide live device
-        tracking or access to private accounts.
+        This application does not provide live tracking
+        or access to private accounts.
     </p>
 
     <small>
-        This implementation does not maintain an
-        application database of search queries.
-        Third-party services may process requests
-        according to their own privacy policies.
+        This implementation does not maintain an application
+        database of search history. Third-party providers
+        may process submitted numbers according to their
+        own privacy terms. The operator should publish
+        a complete privacy notice before public launch.
     </small>
 
 </section>
 
 </main>
 
+
 <script>
 
 const $ = id => document.getElementById(id);
 
 const form = $("searchForm");
+
 const button = $("searchButton");
+
 const statusBox = $("status");
+
+
+function clearElement(id) {
+
+    $(id).replaceChildren();
+
+}
+
 
 function addField(parent, label, value) {
 
     const div = document.createElement("div");
-    div.className = "item";
 
-    const heading = document.createElement("strong");
-    heading.textContent = label + ": ";
+    div.className = "field";
+
+    const heading = document.createElement("span");
+
+    heading.className = "label";
+
+    heading.textContent = label;
 
     const content = document.createElement("span");
+
+    content.className = "value";
 
     if (
         value === null ||
         value === undefined ||
         value === ""
     ) {
+
         content.textContent = "Not available";
+
     } else if (Array.isArray(value)) {
+
         content.textContent = value.join(", ");
+
     } else {
+
         content.textContent = String(value);
+
     }
 
     div.appendChild(heading);
+
     div.appendChild(content);
 
     parent.appendChild(div);
+
 }
+
 
 function addLink(parent, label, url) {
 
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = label;
-
-    parent.appendChild(link);
-}
-
-async function checkBackend() {
-
     try {
 
-        const response = await fetch("/health", {
-            cache: "no-store"
-        });
+        const parsed = new URL(url);
 
-        if (!response.ok) {
-            throw new Error("Backend unavailable");
+        if (parsed.protocol !== "https:") {
+            return;
         }
 
-        const data = await response.json();
+        const link = document.createElement("a");
 
-        let message = "Backend online";
+        link.href = parsed.href;
 
-        if (data.configured) {
+        link.target = "_blank";
 
-            const services = Object.entries(data.configured);
+        link.rel = "noopener noreferrer";
 
-            message += " | " + services.map(
-                ([name, enabled]) =>
-                    name + ": " +
-                    (enabled ? "Configured" : "Not configured")
-            ).join(" | ");
+        link.textContent = label;
 
-        }
-
-        $("backendStatus").textContent = message;
+        parent.appendChild(link);
 
     } catch (error) {
 
-        $("backendStatus").textContent =
-            "Backend offline or unavailable";
+        return;
 
     }
+
 }
 
-function displayNumberInfo(number) {
 
-    const container = $("numberInfo");
+function displayBusiness(business) {
 
-    container.replaceChildren();
+    clearElement("businessListings");
+
+    const data = business || {};
+
+    $("businessName").textContent =
+        data.primary_name ||
+        "No supported business name found";
+
+    $("businessStatus").textContent =
+        (data.status || "Not found") +
+        " | " +
+        (data.confidence || "");
+
+    const listings = data.listings || [];
+
+    listings.forEach(item => {
+
+        const div = document.createElement("div");
+
+        div.className = "source";
+
+        const name = document.createElement("strong");
+
+        name.textContent =
+            item.name || "Business listing";
+
+        div.appendChild(name);
+
+        div.appendChild(
+            document.createElement("br")
+        );
+
+        addLink(
+            div,
+            item.source || "Open source",
+            item.url
+        );
+
+        addField(
+            div,
+            "Verification",
+            item.verification
+        );
+
+        $("businessListings").appendChild(div);
+
+    });
+
+}
+
+
+function displayNumber(number) {
+
+    clearElement("numberInfo");
 
     const fields = [
         ["E.164", number.e164],
         ["International", number.international],
         ["National", number.national],
         ["Country", number.country],
-        ["Valid Number Format", number.valid],
-        ["Number Type", number.type],
+        ["Valid Format", number.valid],
+        ["Line Type", number.type],
         ["Original Carrier", number.original_carrier],
         ["Numbering Area", number.numbering_area],
-        ["Possible Time Zones", number.timezones]
+        ["Time Zones", number.timezones]
     ];
 
     fields.forEach(([label, value]) => {
-        addField(container, label, value);
+
+        const card = document.createElement("div");
+
+        card.className = "card";
+
+        addField(card, label, value);
+
+        $("numberInfo").appendChild(card);
+
     });
 
 }
 
-function displayProviderResults(checks) {
 
-    const container = $("providerResults");
+function displayProviders(checks) {
 
-    container.replaceChildren();
+    clearElement("providerResults");
 
-    if (!checks || checks.length === 0) {
-
-        addField(
-            container,
-            "Providers",
-            "No provider results available"
-        );
-
-        return;
-    }
-
-    checks.forEach(provider => {
+    (checks || []).forEach(provider => {
 
         const card = document.createElement("div");
+
         card.className = "card";
 
-        const heading = document.createElement("h3");
+        const title = document.createElement("h3");
 
-        heading.textContent =
-            provider.source || "Unknown provider";
+        title.textContent =
+            provider.source || "Provider";
 
-        card.appendChild(heading);
-
-        addField(
-            card,
-            "Status",
-            provider.status || "Unknown"
-        );
+        card.appendChild(title);
 
         Object.entries(provider).forEach(([key, value]) => {
 
-            if (key === "source" || key === "status") {
+            if (key === "source") {
                 return;
             }
 
@@ -467,116 +603,167 @@ function displayProviderResults(checks) {
 
         });
 
-        container.appendChild(card);
+        $("providerResults").appendChild(card);
 
     });
 
 }
 
-function displayPublicResults(mentions, note) {
 
-    const container = $("publicResults");
+function displayMentions(mentions, note) {
 
-    container.replaceChildren();
+    clearElement("publicResults");
 
     $("searchNote").textContent = note || "";
 
-    if (!mentions || mentions.length === 0) {
+    const items = mentions || [];
 
-        addField(
-            container,
-            "Results",
-            "No exact-number public mentions returned"
-        );
+    if (!items.length) {
+
+        const paragraph = document.createElement("p");
+
+        paragraph.className = "muted";
+
+        paragraph.textContent =
+            "No qualifying public mentions returned.";
+
+        $("publicResults").appendChild(paragraph);
 
         return;
     }
 
-    mentions.forEach(result => {
+    items.forEach(item => {
 
-        const card = document.createElement("div");
-        card.className = "card";
+        const div = document.createElement("div");
 
-        const title = document.createElement("h3");
+        div.className = "source";
+
+        const title = document.createElement("strong");
 
         title.textContent =
-            result.title || "Public web result";
+            item.title ||
+            item.source ||
+            "Public result";
 
-        card.appendChild(title);
+        div.appendChild(title);
 
-        if (result.source) {
-            addField(card, "Source", result.source);
-        }
+        div.appendChild(
+            document.createElement("br")
+        );
 
-        if (result.snippet) {
-            addField(card, "Excerpt", result.snippet);
-        }
+        addLink(
+            div,
+            "Open " + (item.source || "source"),
+            item.url
+        );
 
-        if (result.verification) {
-            addField(
-                card,
-                "Verification",
-                result.verification
-            );
-        }
+        addField(
+            div,
+            "Excerpt",
+            item.snippet
+        );
 
-        if (result.url) {
+        addField(
+            div,
+            "Evidence",
+            item.verification
+        );
 
-            addLink(
-                card,
-                "Open original source",
-                result.url
-            );
-
-        }
-
-        container.appendChild(card);
+        $("publicResults").appendChild(div);
 
     });
 
 }
 
+
 function displayManualLinks(number) {
 
-    const container = $("manualLinks");
-
-    container.replaceChildren();
+    clearElement("manualLinks");
 
     const query = encodeURIComponent(
         '"' + number + '"'
     );
 
-    const links = [
+    const sources = [
         [
             "Google",
-            "https://www.google.com/search?q=" + query
+            "https://www.google.com/search?q="
         ],
         [
             "Bing",
-            "https://www.bing.com/search?q=" + query
+            "https://www.bing.com/search?q="
         ],
         [
             "DuckDuckGo",
-            "https://duckduckgo.com/?q=" + query
+            "https://duckduckgo.com/?q="
         ]
     ];
 
-    links.forEach(([name, url]) => {
+    sources.forEach(([name, base]) => {
 
         const div = document.createElement("div");
-        div.className = "item";
 
-        addLink(div, name, url);
+        div.className = "source";
 
-        container.appendChild(div);
+        addLink(
+            div,
+            name,
+            base + query
+        );
+
+        $("manualLinks").appendChild(div);
 
     });
 
 }
 
+
+async function checkBackend() {
+
+    try {
+
+        const response = await fetch(
+            "/health",
+            {cache: "no-store"}
+        );
+
+        if (!response.ok) {
+            throw new Error("Backend unavailable");
+        }
+
+        const data = await response.json();
+
+        const configured = Object.entries(
+            data.configured || {}
+        ).map(([key, enabled]) => {
+
+            return (
+                key + ": " +
+                (enabled ? "Configured" : "Off")
+            );
+
+        }).join(" | ");
+
+        $("backendStatus").textContent =
+            "Backend " +
+            (data.version || "") +
+            " online | " +
+            configured;
+
+    } catch (error) {
+
+        $("backendStatus").textContent =
+            "Backend offline";
+
+    }
+
+}
+
+
 async function lookupNumber() {
 
     const number = $("phoneInput").value.trim();
+
     const region = $("region").value;
 
     if (!number) {
@@ -585,14 +772,15 @@ async function lookupNumber() {
             "Please enter a phone number.";
 
         return;
+
     }
 
     button.disabled = true;
 
     statusBox.textContent =
-        "Searching and checking available sources...";
+        "Checking public sources...";
 
-    $("results").style.display = "none";
+    $("results").classList.add("hidden");
 
     try {
 
@@ -601,9 +789,29 @@ async function lookupNumber() {
             region: region
         });
 
-        const response = await fetch(
-            "/lookup?" + params.toString()
+        const controller = new AbortController();
+
+        const timeout = setTimeout(
+            () => controller.abort(),
+            65000
         );
+
+        let response;
+
+        try {
+
+            response = await fetch(
+                "/lookup?" + params.toString(),
+                {
+                    signal: controller.signal
+                }
+            );
+
+        } finally {
+
+            clearTimeout(timeout);
+
+        }
 
         const data = await response.json();
 
@@ -615,14 +823,14 @@ async function lookupNumber() {
 
         }
 
-        displayNumberInfo(data.number);
+        displayBusiness(data.business);
 
-        displayProviderResults(
-            data.checks || []
-        );
+        displayNumber(data.number);
 
-        displayPublicResults(
-            data.mentions || [],
+        displayProviders(data.checks);
+
+        displayMentions(
+            data.mentions,
             data.note
         );
 
@@ -630,15 +838,17 @@ async function lookupNumber() {
             data.number.e164
         );
 
-        $("results").style.display = "block";
+        $("results").classList.remove("hidden");
 
         statusBox.textContent =
-            "Lookup completed.";
+            "Lookup complete.";
 
     } catch (error) {
 
         statusBox.textContent =
-            "Error: " + error.message;
+            error.name === "AbortError"
+            ? "Search timed out. Please try again."
+            : error.message;
 
     } finally {
 
@@ -648,6 +858,7 @@ async function lookupNumber() {
 
 }
 
+
 form.addEventListener("submit", function(event) {
 
     event.preventDefault();
@@ -655,6 +866,7 @@ form.addEventListener("submit", function(event) {
     lookupNumber();
 
 });
+
 
 checkBackend();
 
