@@ -253,6 +253,12 @@ def normalize_number(raw, region="ZA"):
 
         "valid": phonenumbers.is_valid_number(number),
 
+        "format_status": (
+            "VALID"
+            if phonenumbers.is_valid_number(number)
+            else "INVALID"
+        ),
+
         "type": type_names.get(
             number_type,
             "Other"
