@@ -2,42 +2,45 @@
 
 """
 GLOBAL PHONE LOOKUP
-Version 5.0
+Version 5.1
 
-Compatible with:
-- phone-lookup.html
-- GitHub
-- Render
-- gunicorn backend:app
+GitHub + Render deployment
 
-Services:
-- Brave Search
-- Scrape.do
-- Veriphone
-- Latitude235
-- libphonenumber
+Required packages:
+    flask
+    requests
+    beautifulsoup4
+    phonenumbers
+    gunicorn
+
+Render start command:
+    gunicorn backend:app
+
+Environment variables:
+    BRAVE_SEARCH_API_KEY
+    SCRAPEDO_TOKEN
+    VERIPHONE_KEY
+    LATITUDE_KEY
 
 Features:
-- International number validation
-- Format and activity status
-- Carrier information
-- Public web searching
-- Business identification
-- Business listing verification
-- Irrelevant result filtering
-- Source deduplication
-- Provider cross-checking
-- Error handling
+    - International number validation
+    - Format and activity status
+    - Carrier information
+    - Public web searching
+    - Business listing identification
+    - Source verification
+    - Irrelevant result filtering
+    - Provider cross-checking
+    - API error logging
 
-Privacy:
-- No private account access
-- No automatic private-person identity inference
-- No application search-history database
+The application does not verify private subscriber
+identity or determine live device location.
 """
 
 import os
 import re
 import logging
+
 from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -68,35 +71,58 @@ from flask import (
 app = Flask(__name__)
 
 logging.basicConfig(level=logging.INFO)
+
 logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-BRAVE_KEY = os.getenv("BRAVE_SEARCH_API_KEY", "").strip()
-SCRAPEDO_TOKEN = os.getenv("SCRAPEDO_TOKEN", "").strip()
-VERIPHONE_KEY = os.getenv("VERIPHONE_KEY", "").strip()
-LATITUDE_KEY = os.getenv("LATITUDE_KEY", "").strip()
+BRAVE_KEY = os.getenv(
+    "BRAVE_SEARCH_API_KEY", ""
+).strip()
+
+SCRAPEDO_TOKEN = os.getenv(
+    "SCRAPEDO_TOKEN", ""
+).strip()
+
+VERIPHONE_KEY = os.getenv(
+    "VERIPHONE_KEY", ""
+).strip()
+
+LATITUDE_KEY = os.getenv(
+    "LATITUDE_KEY", ""
+).strip()
 
 DEFAULT_REGION = "ZA"
 
-BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
+BRAVE_URL = (
+    "https://api.search.brave.com/res/v1/web/search"
+)
+
 SCRAPEDO_URL = "https://api.scrape.do/"
-VERIPHONE_URL = "https://api.veriphone.io/v2/verify"
-LATITUDE_URL = "https://api.latitude235.co.za/v1/validate/phone"
+
+VERIPHONE_URL = (
+    "https://api.veriphone.io/v2/verify"
+)
+
+LATITUDE_URL = (
+    "https://api.latitude235.co.za/v1/validate/phone"
+)
 
 MAX_RESULTS = 20
+
 MAX_PAGE_CHECKS = 6
 
 REQUEST_TIMEOUT = 10
 
-# Exclude known irrelevant number-sequence directories.
+
+# ============================================================
+# FILTER CONFIGURATION
+# ============================================================
 
 BLOCKED_DOMAINS = {
     "jpnumber.com",
     "telnavi.jp"
 }
-
-# Public business websites eligible for page verification.
 
 BUSINESS_DOMAINS = (
     "co.za",
@@ -109,8 +135,6 @@ BUSINESS_DOMAINS = (
     "ivote.co.za",
     "infobelpro.com"
 )
-
-# Generic lookup and paid-report advertisements.
 
 BLOCKED_KEYWORDS = (
     "unlock full report",
@@ -145,7 +169,7 @@ def health():
 
     return jsonify({
         "status": "ok",
-        "version": "5.0",
+        "version": "5.1",
         "configured": {
             "BRAVE_SEARCH_API_KEY": bool(BRAVE_KEY),
             "SCRAPEDO_TOKEN": bool(SCRAPEDO_TOKEN),
@@ -185,9 +209,9 @@ def get_hostname(url):
 
     try:
 
-        return (
-            urlparse(url).hostname or ""
-        ).lower().removeprefix("www.")
+        hostname = urlparse(url).hostname or ""
+
+        return hostname.lower().removeprefix("www.")
 
     except (ValueError, TypeError):
 
@@ -205,10 +229,8 @@ def domain_matches(hostname, domains):
 
 def is_blocked_domain(url):
 
-    hostname = get_hostname(url)
-
     return domain_matches(
-        hostname,
+        get_hostname(url),
         BLOCKED_DOMAINS
     )
 
@@ -229,7 +251,7 @@ def is_business_url(url):
             return False
 
         return domain_matches(
-            parsed.hostname.lower(),
+            get_hostname(url),
             BUSINESS_DOMAINS
         )
 
@@ -239,7 +261,7 @@ def is_business_url(url):
 
 
 # ============================================================
-# PHONE NUMBER NORMALIZATION
+# NUMBER NORMALIZATION
 # ============================================================
 
 def normalize_number(raw, region="ZA"):
@@ -394,15 +416,15 @@ def exact_number_match(text, variations):
 
     for variation in variations:
 
-        digits = digits_only(variation)
+        number = digits_only(variation)
 
-        if len(digits) < 7:
+        if len(number) < 7:
             continue
 
         pattern = (
             r"(?<!\d)"
             + r"[\s().-]*".join(
-                map(re.escape, digits)
+                map(re.escape, number)
             )
             + r"(?!\d)"
         )
@@ -435,30 +457,26 @@ def is_irrelevant_result(item, variations):
     ):
         return True
 
-    # Detect pages containing consecutive telephone
-    # numbers rather than meaningful caller information.
-
-    searched_digits = {
+    searched_numbers = {
         digits_only(value)
         for value in variations
     }
 
-    numbers = re.findall(
+    found_numbers = re.findall(
         r"(?<!\d)\d(?:[\s().-]*\d){8,13}(?!\d)",
         combined
     )
 
     distinct_numbers = {
         digits_only(value)
-        for value in numbers
+        for value in found_numbers
     }
 
-    unrelated = distinct_numbers - searched_digits
+    unrelated = distinct_numbers - searched_numbers
 
-    # Multiple adjacent numbers suggest a sequence listing.
-    # This is a heuristic, not a guarantee.
+    # Detect consecutive number-listing pages.
 
-    for searched in searched_digits:
+    for searched in searched_numbers:
 
         if not searched.isdigit():
             continue
@@ -492,7 +510,7 @@ def is_irrelevant_result(item, variations):
 
 
 # ============================================================
-# EXTERNAL NUMBER VALIDATION
+# EXTERNAL PROVIDER VALIDATION
 # ============================================================
 
 def check_provider(name, url, params, headers, number):
@@ -575,18 +593,17 @@ def check_provider(name, url, params, headers, number):
         }
 
     except requests.HTTPError as error:
-                logger.warning(
-            "%s API returned HTTP %s",
-            name,
+
+        code = (
             error.response.status_code
             if error.response is not None
             else "unknown"
         )
 
-                code = (
-            error.response.status_code
-            if error.response is not None
-            else "unknown"
+        logger.warning(
+            "%s API returned HTTP %s",
+            name,
+            code
         )
 
         return {
@@ -594,7 +611,13 @@ def check_provider(name, url, params, headers, number):
             "status": f"HTTP {code}"
         }
 
-    except (requests.RequestException, ValueError):
+    except (requests.RequestException, ValueError) as error:
+
+        logger.warning(
+            "%s API unavailable: %s",
+            name,
+            type(error).__name__
+        )
 
         return {
             "source": name,
@@ -642,22 +665,27 @@ def check_providers(info):
             {"x-api-key": LATITUDE_KEY}
         ))
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
+    if jobs:
 
-        futures = [
-            executor.submit(
-                check_provider,
-                name,
-                url,
-                params,
-                headers,
-                info["e164"]
-            )
-            for name, url, params, headers in jobs
-        ]
+        with ThreadPoolExecutor(max_workers=2) as executor:
 
-        for future in futures:
-            results.append(future.result())
+            futures = [
+                executor.submit(
+                    check_provider,
+                    name,
+                    url,
+                    params,
+                    headers,
+                    info["e164"]
+                )
+                for name, url, params, headers in jobs
+            ]
+
+            for future in futures:
+
+                results.append(
+                    future.result()
+                )
 
     return results
 
@@ -733,7 +761,7 @@ def fetch_business_page(url):
                 timeout=10,
                 allow_redirects=False,
                 headers={
-                    "User-Agent": "PublicPhoneLookup/5.0"
+                    "User-Agent": "PublicPhoneLookup/5.1"
                 }
             )
 
@@ -752,6 +780,7 @@ def fetch_business_page(url):
             "style",
             "noscript"
         ]):
+
             element.decompose()
 
         return soup.get_text(
@@ -778,7 +807,7 @@ def search_public_mentions(info):
 
     variations = number_variations(info)
 
-    # Limit searches to avoid unnecessary API usage.
+    # Two searches per lookup to limit API usage.
 
     queries = [
         f'"{info["e164"]}"',
@@ -897,6 +926,7 @@ def search_public_mentions(info):
             continue
 
         if snippet_match or is_business_url(url):
+
             candidates.append(candidate)
 
     # Verify selected public business pages.
@@ -907,35 +937,40 @@ def search_public_mentions(info):
         if is_business_url(item["url"])
     ][:MAX_PAGE_CHECKS]
 
-    with ThreadPoolExecutor(max_workers=3) as executor:
+    if page_candidates:
 
-        futures = {
-            executor.submit(
-                fetch_business_page,
-                item["url"]
-            ): item
-            for item in page_candidates
-        }
+        with ThreadPoolExecutor(max_workers=3) as executor:
 
-        for future in as_completed(futures):
+            futures = {
+                executor.submit(
+                    fetch_business_page,
+                    item["url"]
+                ): item
+                for item in page_candidates
+            }
 
-            item = futures[future]
+            for future in as_completed(futures):
 
-            try:
-                page_text = future.result()
-            except Exception:
-                page_text = None
+                item = futures[future]
 
-            if page_text and exact_number_match(
-                page_text,
-                variations
-            ):
+                try:
 
-                item["page_verified"] = True
+                    page_text = future.result()
 
-                item["verification"] = (
-                    "Exact number confirmed on public business page"
-                )
+                except Exception:
+
+                    page_text = None
+
+                if page_text and exact_number_match(
+                    page_text,
+                    variations
+                ):
+
+                    item["page_verified"] = True
+
+                    item["verification"] = (
+                        "Exact number confirmed on public business page"
+                    )
 
     accepted = []
 
@@ -948,6 +983,7 @@ def search_public_mentions(info):
             continue
 
         if item["snippet_match"] or item["page_verified"]:
+
             accepted.append(item)
 
     accepted.sort(
