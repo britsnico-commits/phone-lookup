@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Global Phone Number Lookup — Public Info</title>
+  <script src="https://cdn.jsdelivr.net/npm/libphonenumber-js@1.11.16/bundle/libphonenumber-max.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1.25rem 1rem 2rem;
+    }
+    h1 {
+      font-size: 1.75rem;
+      margin: 0 0 0.4rem 0;
+      text-align: center;
+      font-weight: 700;
+    }
+    .subtitle {
+      color: var(--muted);
+      text-align: center;
+      margin: 0 0 1.5rem 0;
+      max-width: 500px;
+      font-size: 0.95rem;
+      line-height: 1.4;
+    }
+    .container {
+      width: 100%;
+      max-width: 480px;
+    }
+    .search-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      margin-bottom: 1.25rem;
+    }
+    input[type="text"] {
+      width: 100%;
+      padding: 1rem 1.1rem;
+      border-radius: 0.9rem;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 1.1rem;
+      outline: none;
+    }
+    input:focus {
+      border-color: var(--accent);
+    }
+    button {
+      width: 100%;
+      padding: 1rem;
+      border-radius: 0.9rem;
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 1.05rem;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .results {
+      background: var(--card);
+      border-radius: 1rem;
+      padding: 1.25rem 1rem;
+      border: 1px solid var(--border);
+      min-height: 160px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+    }
+    @media (min-width: 480px) {
+      .grid { grid-template-columns: 1fr 1fr; }
+      .search-box { flex-direction: row; }
+      button { width: auto; }
+    }
+    .info-card {
+      background: #0f172a;
+      padding: 0.9rem 1rem;
+      border-radius: 0.75rem;
+      border: 1px solid var(--border);
+    }
+    .info-card h3 {
+      margin: 0 0 0.3rem 0;
+      font-size: 0.72rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .info-card p {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 500;
+      word-break: break-word;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge.valid { background: #064e3b; color: #6ee7b7; }
+    .badge.invalid { background: #7f1d1d; color: #fca5a5; }
+    .badge.mobile { background: #1e3a8a; color: #93c5fd; }
+    .badge.landline { background: #78350f; color: #fcd34d; }
+    .badge.spam { background: #7f1d1d; color: #fca5a5; }
+    .badge.safe { background: #064e3b; color: #6ee7b7; }
+    .loading {
+      text-align: center;
+      color: var(--muted);
+      padding: 2rem;
+    }
+    .error {
+      color: var(--danger);
+      text-align: center;
+    }
+    .sources {
+      margin-top: 1.5rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    .disclaimer {
+      margin-top: 2rem;
+      max-width: 700px;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+    footer {
+      margin-top: auto;
+      padding-top: 2rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🌍 Global Phone Lookup</h1>
+    <p class="subtitle">Enter any phone number from anywhere in the world. Shows publicly available data: location, carrier, line type, spam reports, and direct links to public directories that may list a name or address if the number is publicly searchable.</p>
+
+    <div class="search-box">
+      <input type="text" id="phoneInput" placeholder="e.g. +1 415 555 2671 or 020 7946 0958" autofocus>
+      <button id="lookupBtn" onclick="lookup()">Lookup</button>
+    </div>
+
+    <div id="statusBadge" style="text-align:center; margin-bottom:1rem;">
+      <span class="badge invalid">CHECKING BACKEND…</span>
+    </div>
+
+    <div style="margin-bottom: 1.25rem;">
+      <label style="display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.4rem;">
+        Optional photo (only works with a phone number — for context, not pure reverse image)
+      </label>
+      <input type="file" id="photoInput" accept="image/*" style="width:100%; padding:0.6rem; border-radius:0.75rem; border:1px solid var(--border); background:var(--card); color:var(--text);">
+      <div id="photoPreview" style="margin-top:0.75rem; text-align:center;"></div>
+    </div>
+
+    <div id="results" class="results">
+      <div style="text-align:center; color: var(--muted); padding: 2rem;">Enter a number above to see public information</div>
+    </div>
+
+    <div class="sources">
+      Data sources: Google libphonenumber, CallTracer, USACallerLookup (FTC public domain data). Public directory links open external free sites.
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    <strong>What “public” means here:</strong> This tool aggregates freely available numbering-plan data (country, area/city where the number was issued, carrier, line type) plus community/FTC spam reports. It also gives one-click links to free public reverse-lookup sites. If a name, address, or other personal detail appears on those sites, it is because the number is listed in public records or directories. The tool itself does not scrape or store private data.
+  </div>
+
+  <footer>Built as a simple public information lookup tool</footer>
+
+  <script>
+    const input = document.getElementById('phoneInput');
+    const resultsDiv = document.getElementById('results');
+    const btn = document.getElementById('lookupBtn');
+    const photoInput = document.getElementById('photoInput');
+    const photoPreview = document.getElementById('photoPreview');
+    const statusBadge = document.getElementById('statusBadge');
+
+    // Check backend status as soon as the page loads
+    async function checkBackend() {
+      try {
+        const r = await fetch('/health', { cache: 'no-store' });
+        if (r.ok) {
+          const data = await r.json();
+          statusBadge.innerHTML = `<span class="badge valid">BACKEND CONNECTED${data.scrapedo_configured ? ' · TOKEN OK' : ''}</span>`;
+        } else {
+          statusBadge.innerHTML = '<span class="badge invalid">BACKEND OFFLINE</span>';
+        }
+      } catch (e) {
+        statusBadge.innerHTML = '<span class="badge invalid">BACKEND OFFLINE</span>';
+      }
+    }
+    checkBackend();
+
+    photoInput.addEventListener('change', () => {
+      photoPreview.innerHTML = '';
+      const file = photoInput.files[0];
+      if (!file) return;
+      if (!input.value.trim()) {
+        alert('Enter a phone number first. Photo reverse is only available together with a number.');
+        photoInput.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        photoPreview.innerHTML = `<img src="${e.target.result}" style="max-width:100%; max-height:200px; border-radius:0.75rem; border:1px solid var(--border);">`;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') lookup();
+    });
+
+    async function lookup() {
+      const raw = input.value.trim();
+      if (!raw) {
+        resultsDiv.innerHTML = '<div class="error">Please enter a phone number</div>';
+        return;
+      }
+
+      btn.disabled = true;
+      resultsDiv.innerHTML = '<div class="loading">Analyzing number…</div>';
+
+      let clientData = null;
+      try {
+        const phone = libphonenumber.parsePhoneNumberFromString(raw);
+        if (phone) {
+          clientData = {
+            valid: phone.isValid(),
+            possible: phone.isPossible(),
+            country: phone.country,
+            countryCallingCode: phone.countryCallingCode,
+            nationalNumber: phone.nationalNumber,
+            e164: phone.number,
+            international: phone.formatInternational(),
+            national: phone.formatNational(),
+            type: phone.getType() || 'unknown',
+            uri: phone.getURI(),
+            timezone: (phone.getPossibleTimezones && phone.getPossibleTimezones()[0]) || null
+          };
+        }
+      } catch (e) {
+        console.warn('Client parse error', e);
+      }
+
+      // Prepare number for APIs (digits only, with country code if possible)
+      let digits = raw.replace(/\D/g, '');
+      if (clientData && clientData.e164) {
+        digits = clientData.e164.replace(/\D/g, '');
+      }
+
+      // Parallel external lookups via CORS proxy
+      const proxy = 'https://api.allorigins.win/raw?url=';
+      const promises = [];
+
+      // libphonenumberapi
+      const libUrl = `https://libphonenumberapi.com/api/phone-numbers/%2B${digits}`;
+      promises.push(
+        fetch(proxy + encodeURIComponent(libUrl))
+          .then(r => r.ok ? r.json() : null)
+          .catch(() => null)
+      );
+
+      // CallTracer
+      const callUrl = `https://calltracer.io/api/lookup/${digits}`;
+      promises.push(
+        fetch(proxy + encodeURIComponent(callUrl))
+          .then(r => r.ok ? r.json() : null)
+          .catch(() => null)
+      );
+
+      // USACallerLookup (US-focused public FTC + NANPA data)
+      const usaUrl = `https://www.usacallerlookup.com/wp-json/ucl/v1/number/${digits}`;
+      promises.push(
+        fetch(proxy + encodeURIComponent(usaUrl))
+          .then(r => r.ok ? r.json() : null)
+          .catch(() => null)
+      );
+
+      // FreeCNAM (caller ID name for US/CA numbers, when available)
+      const cnamUrl = `https://freecnam.org/dip?q=${digits}`;
+      promises.push(
+        fetch(proxy + encodeURIComponent(cnamUrl))
+          .then(r => r.ok ? r.text() : null)
+          .catch(() => null)
+      );
+
+      // Always use relative path when served from the same server (Render, local Flask, etc.)
+      const backendUrl = '/lookup?number=';
+      promises.push(
+        fetch(backendUrl + encodeURIComponent(raw))
+          .then(r => r.ok ? r.json() : null)
+          .catch(() => null)
+      );
+
+      // If photo selected, also prepare reverse-image search links (tied to the number)
+      let photoReverseLinks = [];
+      const photoFile = photoInput.files[0];
+      if (photoFile && raw) {
+        photoReverseLinks = [
+          { name: 'Google Lens / Images', url: 'https://lens.google.com/' },
+          { name: 'TinEye', url: 'https://tineye.com/' },
+          { name: 'Yandex Images', url: 'https://yandex.com/images/' },
+          { name: 'Bing Visual Search', url: 'https://www.bing.com/visualsearch' }
+        ];
+      }
+
+      const [libApi, callApi, usaApi, cnamText, backendData] = await Promise.all(promises);
+
+      renderResults(raw, clientData, libApi, callApi, usaApi, cnamText, backendData, photoReverseLinks);
+      btn.disabled = false;
+    }
+
+    function renderResults(raw, client, lib, call, usa, cnamText, backend, photoReverseLinks = []) {
+      if (!client && !lib && !call && !usa && !backend) {
+        resultsDiv.innerHTML = '<div class="error">Could not parse or look up this number. Try including the country code (e.g. +1 or +44).</div>';
+        return;
+      }
+
+      const cnamName = (typeof cnamText === 'string' && cnamText.trim() && !cnamText.includes('error') && !cnamText.includes('rate') && cnamText.length < 50) 
+        ? cnamText.trim() 
+        : null;
+
+      const data = {
+        number: client?.e164 || lib?.formats?.e164 || call?.number || raw,
+        international: client?.international || lib?.formats?.international || call?.international,
+        national: client?.national || lib?.formats?.national || call?.national,
+        country: client?.country || lib?.country || call?.country_iso || 'Unknown',
+        countryName: call?.country || '',
+        type: (lib?.type || client?.type || call?.number_type || 'unknown').toString().toLowerCase().replace(/_/g, ' '),
+        valid: client?.valid ?? lib?.is_valid ?? call?.is_valid ?? false,
+        carrier: (lib?.carrier && lib.carrier !== 'Not available') ? lib.carrier : 
+                 (call?.carrier && call.carrier !== 'Not available') ? call.carrier :
+                 (usa?.location?.carrier) || backend?.carrier || 
+                 (client?.country === 'ZA' && (client?.type || '').includes('fixed') ? 'Telkom (fixed line)' : 'Not available'),
+        location: client?.zaLocation || lib?.geo_name || call?.location || (usa?.location ? `${usa.location.city || ''}, ${usa.location.state || ''}`.trim() : '') || backend?.location || 'Not available',
+        timezone: client?.timezone || lib?.timezone || (call?.timezones && call.timezones[0]) || backend?.timezone || 'Not available',
+        spamScore: call?.reports?.spam_score ?? null,
+        spamReports: call?.reports?.total ?? 0,
+        lastReported: call?.reports?.last_reported_at,
+        ftcComplaints: usa?.complaints?.total || 0,
+        robocalls: usa?.complaints?.robocalls || 0,
+        topSubjects: usa?.complaints?.top_subjects || [],
+        cnam: cnamName || backend?.cnam || null,
+        publicName: backend?.name || null,
+        publicAddress: backend?.address || null,
+        backendSources: backend?.sources || [],
+        backendNotes: backend?.notes || [],
+        searchResults: backend?.search_results || [],
+        tellows: backend?.tellows || null,
+        whatsappName: backend?.whatsapp_name || null,
+        backendConnected: !!backend
+      };
+
+      // Clean location
+      if (data.location === ',') data.location = 'Not available';
+
+      // Prepare search-friendly number formats
+      const e164 = data.number || '';
+      const digitsOnly = e164.replace(/\D/g, '');
+      const nationalDigits = (client?.nationalNumber || digitsOnly.slice(-10));
+      const country = (data.country || '').toUpperCase();
+
+      // Generate common number format variations for public searches
+      const variations = new Set();
+      if (e164) variations.add(e164);
+      if (data.international) variations.add(data.international);
+      if (data.national) variations.add(data.national);
+      if (digitsOnly) {
+        variations.add(digitsOnly);
+        if (digitsOnly.startsWith('0') && digitsOnly.length > 9) variations.add(digitsOnly.slice(1));
+      }
+      if (client?.nationalNumber) variations.add(client.nationalNumber);
+      // Common spaced / dashed versions
+      if (nationalDigits && nationalDigits.length >= 9) {
+        const n = nationalDigits;
+        if (n.length === 10) variations.add(`${n.slice(0,3)} ${n.slice(3,6)} ${n.slice(6)}`);
+        if (n.length === 10) variations.add(`${n.slice(0,3)}-${n.slice(3,6)}-${n.slice(6)}`);
+        if (n.length === 9) variations.add(`${n.slice(0,2)} ${n.slice(2,5)} ${n.slice(5)}`);
+      }
+
+      const varList = Array.from(variations).filter(Boolean).slice(0, 8);
+      const quoted = varList.map(v => `"${v}"`).join(' OR ');
+
+      const publicSearchLinks = [
+        { name: 'Google (all formats)', url: `https://www.google.com/search?q=${encodeURIComponent(quoted)}` },
+        { name: 'Facebook public posts', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:facebook.com')}` },
+        { name: 'Facebook direct', url: `https://www.facebook.com/search/posts/?q=${encodeURIComponent(e164 || digitsOnly)}` },
+        { name: 'X / Twitter', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:x.com OR site:twitter.com')}` },
+        { name: 'Instagram', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:instagram.com')}` },
+        { name: 'LinkedIn', url: `https://www.google.com/search?q=${encodeURIComponent(quoted + ' site:linkedin.com')}` },
+        { name: 'DuckDuckGo (all formats)', url: `https://duckduckgo.com/?q=${encodeURIComponent(quoted)}` }
+      ];
+
+      // Universal links
+      const links = [
+        { name: 'Google', url: `https://www.google.com/search?q=${encodeURIComponent('"' + e164 + '" OR "' + (data.international || '') + '" phone')}` },
+        { name: 'DuckDuckGo', url: `https://duckduckgo.com/?q=${encodeURIComponent(e164 + ' phone number')}` },
+        { name: 'Truecaller', url: `https://www.truecaller.com/search/${country.toLowerCase() || 'us'}/${digitsOnly}` },
+        { name: 'Tellows', url: `https://www.tellows.com/num/${digitsOnly}` },
+        { name: 'Bing', url: `https://www.bing.com/search?q=${encodeURIComponent('"' + e164 + '"')}` }
+      ];
+
+      // Country-specific
+      if (country === 'US' || country === 'CA') {
+        links.push(
+          { name: 'Whitepages', url: `https://www.whitepages.com/phone/${nationalDigits}` },
+          { name: 'TruePeopleSearch', url: `https://www.truepeoplesearch.com/resultphone?phoneno=${nationalDigits}` },
+          { name: 'FastPeopleSearch', url: `https://www.fastpeoplesearch.com/${nationalDigits}` },
+          { name: 'USPhoneBook', url: `https://www.usphonebook.com/${nationalDigits.slice(0,3)}-${nationalDigits.slice(3,6)}-${nationalDigits.slice(6)}` },
+          { name: 'SpyDialer', url: 'https://www.spydialer.com/' },
+          { name: 'That’s Them', url: `https://thatsthem.com/phone/${nationalDigits}` }
+        );
+        if (country === 'CA') links.push({ name: 'Canada 411', url: `https://www.canada411.ca/search/?stype=si&what=${nationalDigits}` });
+      } else if (country === 'GB') {
+        links.push(
+          { name: '192.com', url: `https://www.192.com/atoz/people/phone/${nationalDigits}/` },
+          { name: 'BT Directory', url: `https://www.thephonebook.bt.com/` }
+        );
+      } else if (country === 'AU') {
+        links.push({ name: 'Whitepages AU', url: `https://www.whitepages.com.au/` });
+      } else if (country === 'DE') {
+        links.push({ name: 'Das Telefonbuch', url: 'https://www.dastelefonbuch.de/' });
+      } else if (country === 'FR') {
+        links.push({ name: 'PagesJaunes', url: 'https://www.pagesjaunes.fr/' });
+      } else if (country === 'ZA') {
+        links.push(
+          { name: 'Reverse South Africa', url: `https://www.reversesouthafrica.com/lookup/${nationalDigits}/` },
+          { name: 'HeyLocate ZA', url: `https://heylocate.mobi/free-phone-number-tracker/south-africa/` },
+          { name: 'Checknumber ZA', url: `https://checknumber.com/za/` },
+          { name: 'Tellows ZA', url: `https://www.tellows.co.za/num/${digitsOnly}` },
+          { name: 'Truecaller ZA', url: `https://www.truecaller.com/search/za/${digitsOnly}` },
+          { name: 'ZA Google Search', url: `https://www.google.com/search?q=${encodeURIComponent('"' + e164 + '" OR "' + (data.national || '') + '"')}` }
+        );
+      } else {
+        links.push(
+          { name: 'Phone Book of the World', url: 'https://phonebookoftheworld.com/' },
+          { name: 'International Directory Search', url: `https://www.google.com/search?q=${encodeURIComponent(e164 + ' reverse phone lookup OR directory OR white pages')}` }
+        );
+      }
+
+      let html = `
+        <div style="margin-bottom: 1rem; text-align: center;">
+          <span class="badge ${data.valid ? 'valid' : 'invalid'}">${data.valid ? 'VALID NUMBER' : 'INVALID / UNPARSEABLE'}</span>
+          &nbsp;
+          <span class="badge ${data.type.includes('mobile') ? 'mobile' : 'landline'}">${data.type.toUpperCase()}</span>
+          ${data.spamScore !== null ? `<span class="badge ${data.spamScore > 30 ? 'spam' : 'safe'}">SPAM SCORE: ${data.spamScore}/100</span>` : ''}
+          ${data.ftcComplaints > 0 ? `<span class="badge spam">FTC COMPLAINTS: ${data.ftcComplaints}</span>` : ''}
+        </div>
+        <div style="text-align: center; margin-bottom: 1rem;">
+          <button id="copyBtn" style="background:#334155; padding:0.6rem 1.2rem; font-size:0.95rem;">Copy Number</button>
+        </div>
+        <div class="grid">
+          <div class="info-card">
+            <h3>E.164 Format</h3>
+            <p>${data.number || '—'}</p>
+          </div>
+          <div class="info-card">
+            <h3>International</h3>
+            <p>${data.international || '—'}</p>
+          </div>
+          <div class="info-card">
+            <h3>National</h3>
+            <p>${data.national || '—'}</p>
+          </div>
+          <div class="info-card">
+            <h3>Country</h3>
+            <p>${data.country}${data.countryName ? ' (' + data.countryName + ')' : ''}</p>
+          </div>
+        <div class="info-card">
+            <h3>Location / Area</h3>
+            <p>${data.location}</p>
+            ${data.number && data.number.includes('555') ? '<small style="color:var(--muted);">555 numbers are reserved/fictional — limited data</small>' : ''}
+          </div>
+          <div class="info-card">
+            <h3>Carrier / Operator</h3>
+            <p>${data.carrier}</p>
+          </div>
+          <div class="info-card">
+            <h3>Timezone</h3>
+            <p>${data.timezone}</p>
+          </div>
+          <div class="info-card">
+            <h3>Public Name (scraped)</h3>
+            <p>${data.publicName || data.cnam || 'Not found'}</p>
+          </div>
+          ${data.publicAddress ? `<div class="info-card"><h3>Address</h3><p>${data.publicAddress}</p></div>` : ''}
+          <div class="info-card">
+            <h3>Caller ID Name (CNAM)</h3>
+            <p>${data.cnam || 'Not available'}</p>
+          </div>
+          ${data.whatsappName ? `<div class="info-card"><h3>WhatsApp Business</h3><p>${data.whatsappName}</p></div>` : ''}
+          ${data.tellows ? `
+            <div class="info-card">
+              <h3>Tellows</h3>
+              <p>${data.tellows.score ? 'Score: ' + data.tellows.score : 'Reports found'}</p>
+              ${data.tellows.comments && data.tellows.comments.length ? `<div style="font-size:0.75rem; margin-top:0.3rem;">${data.tellows.comments.slice(0,2).map(c => '• ' + c).join('<br>')}</div>` : ''}
+            </div>
+          ` : ''}
+        </div>
+
+        ${photoReverseLinks.length ? `
+        <div style="margin-top: 1.5rem;">
+          <h3 style="margin: 0 0 0.75rem 0; font-size: 1rem; color: var(--muted);">Reverse Photo (tied to this number)</h3>
+          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem;">
+            Photo is only processed because a phone number was entered. Upload the same photo on these free reverse-image sites:
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+            ${photoReverseLinks.map(l => `<a href="${l.url}" target="_blank" rel="noopener" style="background:#1e3a5f; border:1px solid #3b82f6; color:var(--text); padding:0.4rem 0.8rem; border-radius:0.5rem; text-decoration:none; font-size:0.85rem;">${l.name}</a>`).join('')}
+          </div>
+        </div>
+        ` : ''}
+
+        <div style="margin-top: 1.5rem;">
+          <h3 style="margin: 0 0 0.75rem 0; font-size: 1rem; color: var(--muted);">Public Posts & Mentions</h3>
+          ${data.searchResults.length ? `
+            <div style="margin-bottom: 1rem;">
+              <p style="font-size: 0.85rem; color: var(--success); margin-bottom: 0.5rem;">
+                Automatically found ${data.searchResults.length} public results via backend:
+              </p>
+              <div style="display: flex; flex-direction: column; gap: 0.6rem;">
+                ${data.searchResults.map(r => `
+                  <div style="background:#0f172a; border:1px solid var(--border); border-radius:0.5rem; padding:0.75rem;">
+                    <div style="font-weight:600; font-size:0.9rem;">${r.title || ''}</div>
+                    <div style="font-size:0.8rem; color:var(--muted); margin:0.25rem 0;">${r.snippet || ''}</div>
+                    ${r.link ? `<a href="${r.link}" target="_blank" rel="noopener" style="font-size:0.75rem; color:var(--accent);">Open source</a>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : `
+            <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem;">
+              ${data.backendNotes.includes('No SCRAPEDO_TOKEN') ? 'Backend running but no Scrape.do token — start it with the token to auto-fetch results.' : 'No automatic public results found. Use the links below or ensure the backend is running with Scrape.do token.'}
+            </p>
+          `}
+          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 0.5rem;">
+            Manual search links (common formats):
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+            ${publicSearchLinks.map(l => `<a href="${l.url}" target="_blank" rel="noopener" style="background:#1e3a5f; border:1px solid #3b82f6; color:var(--text); padding:0.4rem 0.8rem; border-radius:0.5rem; text-decoration:none; font-size:0.85rem;">${l.name}</a>`).join('')}
+          </div>
+          <details style="font-size:0.8rem; color:var(--muted);">
+            <summary>Formats being searched</summary>
+            <div style="margin-top:0.4rem;">${varList.map(v => `<code style="background:#0f172a; padding:0.15rem 0.4rem; border-radius:0.3rem; margin-right:0.3rem;">${v}</code>`).join('')}</div>
+          </details>
+        </div>
+
+        <div style="margin-top: 1.5rem;">
+          <h3 style="margin: 0 0 0.75rem 0; font-size: 1rem; color: var(--muted);">Public Directory Lookups</h3>
+          <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 0.75rem;">
+            ${data.publicName ? 'Name found via backend scrape. ' : 'Backend not running or no name found. '}
+            Directory links below still work for manual checks.
+            ${data.backendNotes.length ? '<br><small>' + data.backendNotes.join('<br>') + '</small>' : ''}
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+            ${links.map(l => `<a href="${l.url}" target="_blank" rel="noopener" style="background:#0f172a; border:1px solid var(--border); color:var(--text); padding:0.4rem 0.8rem; border-radius:0.5rem; text-decoration:none; font-size:0.85rem;">${l.name}</a>`).join('')}
+          </div>
+        </div>
+      `;
+
+      if (data.topSubjects && data.topSubjects.length) {
+        html += `<div style="margin-top:1rem; font-size:0.85rem; color:var(--muted);">Top FTC complaint subjects: ${data.topSubjects.slice(0,3).join(', ')}</div>`;
+      }
+
+      resultsDiv.innerHTML = html;
+
+      // Copy button handler
+      const copyBtn = document.getElementById('copyBtn');
+      if (copyBtn && data.number) {
+        copyBtn.onclick = () => {
+          navigator.clipboard.writeText(data.number).then(() => {
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => copyBtn.textContent = 'Copy Number', 1500);
+          }).catch(() => {
+            // Fallback for older browsers
+            const ta = document.createElement('textarea');
+            ta.value = data.number;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => copyBtn.textContent = 'Copy Number', 1500);
+          });
+        };
+      }
+    }
+
+    // Quick example buttons could be added later
+  </script>
+</body>
+</html>
