@@ -643,10 +643,10 @@ def search_public_mentions(info):
     for item in raw_results:
         url = item.get("url", "").lower()
 
-        blocked_domains = (
-            "jpnumber.com",
-            "telnav.jp"
-        )
+    blocked_domains = {
+        "jpnumber.com",
+        "telnavi.jp"
+    }
 
         hostname = urlparse(url).hostname or ""
 
