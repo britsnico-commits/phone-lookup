@@ -641,7 +641,22 @@ def search_public_mentions(info):
     seen = set()
 
     for item in raw_results:
+        url = item.get("url", "").lower()
 
+        blocked_domains = (
+            "jpnumber.com",
+            "telnav.jp"
+        )
+
+        hostname = urlparse(url).hostname or ""
+
+        if any(
+            hostname == domain
+            or hostname.endswith("." + domain)
+            for domain in blocked_domains
+        ):
+            continue
+            
         url = item.get("url", "")
 
         parsed = urlparse(url)
