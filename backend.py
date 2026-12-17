@@ -1,5 +1,40 @@
 #!/usr/bin/env python3
 
+"""
+GLOBAL PHONE LOOKUP
+Version 5.0
+
+Compatible with:
+- phone-lookup.html
+- GitHub
+- Render
+- gunicorn backend:app
+
+Services:
+- Brave Search
+- Scrape.do
+- Veriphone
+- Latitude235
+- libphonenumber
+
+Features:
+- International number validation
+- Format and activity status
+- Carrier information
+- Public web searching
+- Business identification
+- Business listing verification
+- Irrelevant result filtering
+- Source deduplication
+- Provider cross-checking
+- Error handling
+
+Privacy:
+- No private account access
+- No automatic private-person identity inference
+- No application search-history database
+"""
+
 import os
 import re
 import logging
@@ -20,8 +55,8 @@ from phonenumbers import (
 
 from flask import (
     Flask,
-    jsonify,
     request,
+    jsonify,
     send_from_directory
 )
 
@@ -42,15 +77,26 @@ SCRAPEDO_TOKEN = os.getenv("SCRAPEDO_TOKEN", "").strip()
 VERIPHONE_KEY = os.getenv("VERIPHONE_KEY", "").strip()
 LATITUDE_KEY = os.getenv("LATITUDE_KEY", "").strip()
 
+DEFAULT_REGION = "ZA"
+
 BRAVE_URL = "https://api.search.brave.com/res/v1/web/search"
 SCRAPEDO_URL = "https://api.scrape.do/"
 VERIPHONE_URL = "https://api.veriphone.io/v2/verify"
 LATITUDE_URL = "https://api.latitude235.co.za/v1/validate/phone"
 
-DEFAULT_REGION = "ZA"
-
 MAX_RESULTS = 20
-MAX_PAGE_CHECKS = 10
+MAX_PAGE_CHECKS = 6
+
+REQUEST_TIMEOUT = 10
+
+# Exclude known irrelevant number-sequence directories.
+
+BLOCKED_DOMAINS = {
+    "jpnumber.com",
+    "telnavi.jp"
+}
+
+# Public business websites eligible for page verification.
 
 BUSINESS_DOMAINS = (
     "co.za",
@@ -62,6 +108,18 @@ BUSINESS_DOMAINS = (
     "thinklocal.co.za",
     "ivote.co.za",
     "infobelpro.com"
+)
+
+# Generic lookup and paid-report advertisements.
+
+BLOCKED_KEYWORDS = (
+    "unlock full report",
+    "pay to reveal",
+    "purchase report",
+    "buy full report",
+    "premium reverse lookup",
+    "subscribe to unlock",
+    "background check report"
 )
 
 
@@ -87,7 +145,7 @@ def health():
 
     return jsonify({
         "status": "ok",
-        "version": "4.1",
+        "version": "5.0",
         "configured": {
             "BRAVE_SEARCH_API_KEY": bool(BRAVE_KEY),
             "SCRAPEDO_TOKEN": bool(SCRAPEDO_TOKEN),
@@ -98,7 +156,7 @@ def health():
 
 
 # ============================================================
-# HELPERS
+# HELPER FUNCTIONS
 # ============================================================
 
 def digits_only(value):
@@ -123,7 +181,39 @@ def clean_text(value):
     )
 
 
-def valid_business_url(url):
+def get_hostname(url):
+
+    try:
+
+        return (
+            urlparse(url).hostname or ""
+        ).lower().removeprefix("www.")
+
+    except (ValueError, TypeError):
+
+        return ""
+
+
+def domain_matches(hostname, domains):
+
+    return any(
+        hostname == domain
+        or hostname.endswith("." + domain)
+        for domain in domains
+    )
+
+
+def is_blocked_domain(url):
+
+    hostname = get_hostname(url)
+
+    return domain_matches(
+        hostname,
+        BLOCKED_DOMAINS
+    )
+
+
+def is_business_url(url):
 
     try:
 
@@ -138,12 +228,9 @@ def valid_business_url(url):
         if parsed.username or parsed.password:
             return False
 
-        hostname = parsed.hostname.lower()
-
-        return any(
-            hostname == domain
-            or hostname.endswith("." + domain)
-            for domain in BUSINESS_DOMAINS
+        return domain_matches(
+            parsed.hostname.lower(),
+            BUSINESS_DOMAINS
         )
 
     except (ValueError, TypeError):
@@ -151,34 +238,8 @@ def valid_business_url(url):
         return False
 
 
-def exact_number_match(text, variations):
-
-    if not text:
-        return False
-
-    for variation in variations:
-
-        digits = digits_only(variation)
-
-        if len(digits) < 7:
-            continue
-
-        pattern = (
-            r"(?<!\d)"
-            + r"[\s().-]*".join(
-                map(re.escape, digits)
-            )
-            + r"(?!\d)"
-        )
-
-        if re.search(pattern, text):
-            return True
-
-    return False
-
-
 # ============================================================
-# NUMBER VALIDATION
+# PHONE NUMBER NORMALIZATION
 # ============================================================
 
 def normalize_number(raw, region="ZA"):
@@ -218,6 +279,8 @@ def normalize_number(raw, region="ZA"):
             "Number is not possible under its numbering plan."
         )
 
+    valid = phonenumbers.is_valid_number(number)
+
     number_type = phonenumbers.number_type(number)
 
     type_names = {
@@ -251,12 +314,10 @@ def normalize_number(raw, region="ZA"):
             or region
         ),
 
-        "valid": phonenumbers.is_valid_number(number),
+        "valid": valid,
 
         "format_status": (
-            "VALID"
-            if phonenumbers.is_valid_number(number)
-            else "INVALID"
+            "VALID" if valid else "INVALID"
         ),
 
         "activity_status": "UNKNOWN",
@@ -264,8 +325,10 @@ def normalize_number(raw, region="ZA"):
         "activity_description": (
             "The number matches a recognised numbering plan, "
             "but its current service status has not been verified."
+            if valid else
+            "The number does not match a valid numbering-plan format."
         ),
-        
+
         "type": type_names.get(
             number_type,
             "Other"
@@ -286,6 +349,10 @@ def normalize_number(raw, region="ZA"):
         )
     }
 
+
+# ============================================================
+# NUMBER VARIATIONS
+# ============================================================
 
 def number_variations(info):
 
@@ -317,7 +384,115 @@ def number_variations(info):
 
 
 # ============================================================
-# EXTERNAL VALIDATION
+# EXACT NUMBER MATCHING
+# ============================================================
+
+def exact_number_match(text, variations):
+
+    if not text:
+        return False
+
+    for variation in variations:
+
+        digits = digits_only(variation)
+
+        if len(digits) < 7:
+            continue
+
+        pattern = (
+            r"(?<!\d)"
+            + r"[\s().-]*".join(
+                map(re.escape, digits)
+            )
+            + r"(?!\d)"
+        )
+
+        if re.search(pattern, text):
+            return True
+
+    return False
+
+
+# ============================================================
+# IRRELEVANT RESULT FILTER
+# ============================================================
+
+def is_irrelevant_result(item, variations):
+
+    url = item.get("url", "")
+
+    if is_blocked_domain(url):
+        return True
+
+    title = clean_text(item.get("title", ""))
+    snippet = clean_text(item.get("snippet", ""))
+
+    combined = (title + " " + snippet).lower()
+
+    if any(
+        keyword in combined
+        for keyword in BLOCKED_KEYWORDS
+    ):
+        return True
+
+    # Detect pages containing consecutive telephone
+    # numbers rather than meaningful caller information.
+
+    searched_digits = {
+        digits_only(value)
+        for value in variations
+    }
+
+    numbers = re.findall(
+        r"(?<!\d)\d(?:[\s().-]*\d){8,13}(?!\d)",
+        combined
+    )
+
+    distinct_numbers = {
+        digits_only(value)
+        for value in numbers
+    }
+
+    unrelated = distinct_numbers - searched_digits
+
+    # Multiple adjacent numbers suggest a sequence listing.
+    # This is a heuristic, not a guarantee.
+
+    for searched in searched_digits:
+
+        if not searched.isdigit():
+            continue
+
+        if len(searched) < 9:
+            continue
+
+        target = int(searched)
+
+        nearby = 0
+
+        for candidate in unrelated:
+
+            if not candidate.isdigit():
+                continue
+
+            if len(candidate) != len(searched):
+                continue
+
+            difference = abs(
+                int(candidate) - target
+            )
+
+            if 0 < difference <= 5:
+                nearby += 1
+
+        if nearby >= 2:
+            return True
+
+    return False
+
+
+# ============================================================
+# EXTERNAL NUMBER VALIDATION
 # ============================================================
 
 def check_provider(name, url, params, headers, number):
@@ -328,7 +503,7 @@ def check_provider(name, url, params, headers, number):
             url,
             params=params,
             headers=headers,
-            timeout=10
+            timeout=REQUEST_TIMEOUT
         )
 
         response.raise_for_status()
@@ -528,7 +703,7 @@ def brave_search(query, country):
 
 def fetch_business_page(url):
 
-    if not valid_business_url(url):
+    if not is_business_url(url):
         return None
 
     try:
@@ -551,7 +726,7 @@ def fetch_business_page(url):
                 timeout=10,
                 allow_redirects=False,
                 headers={
-                    "User-Agent": "PublicPhoneLookup/4.1"
+                    "User-Agent": "PublicPhoneLookup/5.0"
                 }
             )
 
@@ -596,15 +771,17 @@ def search_public_mentions(info):
 
     variations = number_variations(info)
 
+    # Limit searches to avoid unnecessary API usage.
+
     queries = [
-        f'"{value}"'
-        for value in variations[:5]
+        f'"{info["e164"]}"',
+        f'"{info["national"]}"'
     ]
 
     raw_results = []
     errors = []
 
-    with ThreadPoolExecutor(max_workers=3) as executor:
+    with ThreadPoolExecutor(max_workers=2) as executor:
 
         futures = [
             executor.submit(
@@ -641,22 +818,7 @@ def search_public_mentions(info):
     seen = set()
 
     for item in raw_results:
-        url = item.get("url", "").lower()
 
-    blocked_domains = {
-        "jpnumber.com",
-        "telnavi.jp"
-    }
-
-        hostname = urlparse(url).hostname or ""
-
-        if any(
-            hostname == domain
-            or hostname.endswith("." + domain)
-            for domain in blocked_domains
-        ):
-            continue
-            
         url = item.get("url", "")
 
         parsed = urlparse(url)
@@ -667,6 +829,9 @@ def search_public_mentions(info):
             or parsed.username
             or parsed.password
         ):
+            continue
+
+        if is_blocked_domain(url):
             continue
 
         key = (
@@ -704,32 +869,38 @@ def search_public_mentions(info):
             variations
         )
 
-        if snippet_match or valid_business_url(url):
+        candidate = {
+            "title": title,
+            "snippet": snippet,
+            "url": url,
+            "source": parsed.hostname,
+            "snippet_match": snippet_match,
+            "page_verified": False,
+            "verification": (
+                "Exact number in indexed search text"
+                if snippet_match
+                else "Unverified"
+            )
+        }
 
-            candidates.append({
-                "title": title,
-                "snippet": snippet,
-                "url": url,
-                "source": parsed.hostname,
-                "snippet_match": snippet_match,
-                "page_verified": False,
-                "verification": (
-                    "Exact number in indexed search text"
-                    if snippet_match
-                    else "Unverified"
-                )
-            })
+        if is_irrelevant_result(
+            candidate,
+            variations
+        ):
+            continue
 
-    # Check public business pages even when the
-    # telephone number is absent from the snippet.
+        if snippet_match or is_business_url(url):
+            candidates.append(candidate)
+
+    # Verify selected public business pages.
 
     page_candidates = [
         item
         for item in candidates
-        if valid_business_url(item["url"])
+        if is_business_url(item["url"])
     ][:MAX_PAGE_CHECKS]
 
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=3) as executor:
 
         futures = {
             executor.submit(
@@ -759,24 +930,14 @@ def search_public_mentions(info):
                     "Exact number confirmed on public business page"
                 )
 
-    blocked_domains = {
-        "jpnumber.com",
-        "telnav.jp"
-    }
-
     accepted = []
 
     for item in candidates:
 
-        hostname = (
-            urlparse(item["url"]).hostname or ""
-        ).lower().removeprefix("www.")
+        if is_blocked_domain(item["url"]):
+            continue
 
-        if any(
-            hostname == domain
-            or hostname.endswith("." + domain)
-            for domain in blocked_domains
-        ):
+        if is_irrelevant_result(item, variations):
             continue
 
         if item["snippet_match"] or item["page_verified"]:
@@ -805,7 +966,7 @@ def search_public_mentions(info):
     if output:
 
         note = (
-            f"Found {len(output)} public web mentions "
+            f"Found {len(output)} relevant public web mentions "
             "containing the complete telephone number."
         )
 
@@ -819,7 +980,7 @@ def search_public_mentions(info):
     else:
 
         note = (
-            "No exact-number public mentions returned "
+            "No relevant exact-number public mentions returned "
             "by the configured search index."
         )
 
@@ -831,13 +992,6 @@ def search_public_mentions(info):
 # ============================================================
 
 def extract_business_label(title):
-
-    """
-    Extract a possible business listing label.
-
-    This is not verification of a legal or registered
-    business name.
-    """
 
     if not title:
         return None
@@ -876,18 +1030,11 @@ def extract_business_label(title):
 
 def build_business_summary(mentions):
 
-    """
-    Consolidate source-attributed business listing labels.
-
-    Never treat a private person's name appearing
-    in a search result as a verified identity.
-    """
-
     listings = []
 
     for item in mentions:
 
-        if not valid_business_url(item["url"]):
+        if not is_business_url(item["url"]):
             continue
 
         name = extract_business_label(
@@ -907,9 +1054,6 @@ def build_business_summary(mentions):
                 False
             )
         })
-
-    # Prefer listings where the complete number
-    # was confirmed on the actual page.
 
     listings.sort(
         key=lambda item: (
@@ -941,15 +1085,15 @@ def build_business_summary(mentions):
         "confidence": (
             f"{verified_count} listing page(s) "
             "confirmed the complete number. "
-            "Business name is a source-attributed label, "
-            "not independently verified legal identity."
+            "The name is a source-attributed listing label, "
+            "not a verified legal identity."
         ),
         "listings": listings[:10]
     }
 
 
 # ============================================================
-# MAIN LOOKUP
+# MAIN LOOKUP ENDPOINT
 # ============================================================
 
 @app.get("/lookup")
@@ -1018,7 +1162,7 @@ def lookup():
 
 
 # ============================================================
-# LOCAL STARTUP
+# START SERVER
 # ============================================================
 
 if __name__ == "__main__":
