@@ -259,6 +259,13 @@ def normalize_number(raw, region="ZA"):
             else "INVALID"
         ),
 
+        "activity_status": "UNKNOWN",
+
+        "activity_description": (
+            "The number matches a recognised numbering plan, "
+            "but its current service status has not been verified."
+        ),
+        
         "type": type_names.get(
             number_type,
             "Other"
