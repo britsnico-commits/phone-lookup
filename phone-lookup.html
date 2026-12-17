@@ -8,7 +8,7 @@
 <meta name="viewport"
       content="width=device-width, initial-scale=1.0">
 
-<title>Public Phone Lookup</title>
+<title>Global Phone Lookup v5.2</title>
 
 <style>
 
@@ -182,6 +182,52 @@ a {
     border-top: 1px solid var(--border);
 }
 
+/* SEARCH MODE */
+
+.search-mode {
+    width: 100%;
+    margin-top: 14px;
+    padding: 16px;
+    background: #102139;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+}
+
+.search-mode label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.search-mode select {
+    width: 100%;
+}
+
+.mode-description {
+    margin-top: 10px;
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.mode-warning {
+    margin-top: 10px;
+    padding: 10px;
+    border-left: 3px solid #ffc36a;
+    background: #342c21;
+    font-size: 0.88rem;
+}
+
+.mode-badge {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 7px;
+    background: #174b7d;
+    color: #ffffff;
+    font-size: 0.85rem;
+    font-weight: bold;
+    margin-top: 8px;
+}
+
 @media (max-width: 600px) {
 
     form {
@@ -220,6 +266,10 @@ a {
         provider cross-checking and exact-number web evidence.
     </p>
 
+    <span class="mode-badge">
+        Version 5.2
+    </span>
+
 </header>
 
 
@@ -252,6 +302,44 @@ a {
             required
             aria-label="Phone number"
         >
+
+        <div class="search-mode">
+
+            <label for="searchMode">
+                Search Mode
+            </label>
+
+            <select id="searchMode">
+
+                <option value="standard" selected>
+                    Standard Search
+                </option>
+
+                <option value="deep">
+                    Deep Search
+                </option>
+
+            </select>
+
+            <div
+                id="modeDescription"
+                class="mode-description"
+                aria-live="polite"
+            >
+                Standard Search uses up to two public web
+                search queries.
+            </div>
+
+            <div
+                id="modeWarning"
+                class="mode-warning hidden"
+            >
+                Deep Search may use up to seven Brave Search
+                queries per lookup. This consumes more API
+                requests and may take longer.
+            </div>
+
+        </div>
 
         <button id="searchButton" type="submit">
             Search
@@ -353,7 +441,7 @@ a {
 
 <section>
 
-    <h2>Legal Disclaimer & Responsible Use</h2>
+    <h2>Legal Disclaimer &amp; Responsible Use</h2>
 
     <p class="notice">
         This application is intended exclusively for
@@ -410,6 +498,8 @@ const button = $("searchButton");
 
 const statusBox = $("status");
 
+const searchMode = $("searchMode");
+
 
 function clearElement(id) {
 
@@ -417,6 +507,45 @@ function clearElement(id) {
 
 }
 
+
+/* SEARCH MODE CONTROL */
+
+function updateSearchMode() {
+
+    const mode = searchMode.value;
+
+    const description = $("modeDescription");
+
+    const warning = $("modeWarning");
+
+    if (mode === "deep") {
+
+        description.textContent =
+            "Deep Search checks additional international " +
+            "and national number formats to broaden " +
+            "public web search coverage.";
+
+        warning.classList.remove("hidden");
+
+    } else {
+
+        description.textContent =
+            "Standard Search uses up to two public web " +
+            "search queries.";
+
+        warning.classList.add("hidden");
+
+    }
+
+}
+
+searchMode.addEventListener(
+    "change",
+    updateSearchMode
+);
+
+
+/* FIELD DISPLAY */
 
 function addField(parent, label, value) {
 
@@ -461,6 +590,8 @@ function addField(parent, label, value) {
 }
 
 
+/* SAFE LINKS */
+
 function addLink(parent, label, url) {
 
     try {
@@ -491,6 +622,8 @@ function addLink(parent, label, url) {
 
 }
 
+
+/* BUSINESS DISPLAY */
 
 function displayBusiness(business) {
 
@@ -545,6 +678,8 @@ function displayBusiness(business) {
 }
 
 
+/* NUMBER INFORMATION */
+
 function displayNumber(number) {
 
     clearElement("numberInfo");
@@ -554,9 +689,18 @@ function displayNumber(number) {
         ["International", number.international],
         ["National", number.national],
         ["Country", number.country],
-        ["Number Format Status", number.format_status || "UNKNOWN"],
-        ["Activity Status", number.activity_status || "UNKNOWN"],
-        ["Activity Details", number.activity_description || "Not verified"],
+        [
+            "Number Format Status",
+            number.format_status || "UNKNOWN"
+        ],
+        [
+            "Activity Status",
+            number.activity_status || "UNKNOWN"
+        ],
+        [
+            "Activity Details",
+            number.activity_description || "Not verified"
+        ],
         ["Line Type", number.type],
         ["Original Carrier", number.original_carrier],
         ["Numbering Area", number.numbering_area],
@@ -578,6 +722,8 @@ function displayNumber(number) {
 }
 
 
+/* PROVIDER CROSS-CHECK */
+
 function displayProviders(checks) {
 
     clearElement("providerResults");
@@ -595,15 +741,17 @@ function displayProviders(checks) {
 
         card.appendChild(title);
 
-        Object.entries(provider).forEach(([key, value]) => {
+        Object.entries(provider).forEach(
+            ([key, value]) => {
 
-            if (key === "source") {
-                return;
+                if (key === "source") {
+                    return;
+                }
+
+                addField(card, key, value);
+
             }
-
-            addField(card, key, value);
-
-        });
+        );
 
         $("providerResults").appendChild(card);
 
@@ -612,19 +760,42 @@ function displayProviders(checks) {
 }
 
 
+/* PUBLIC WEB MENTIONS */
+
 function displayMentions(mentions, note) {
-    const publicStatus =
-        Array.isArray(mentions) && mentions.length > 0
-            ? "PUBLIC MENTIONS FOUND"
-            : "NO MATCH IN SEARCHED SOURCES";
+
+    const items = Array.isArray(mentions)
+        ? mentions
+        : [];
+
+    const noteText = String(note || "");
+
+    let publicStatus;
+
+    if (
+        /provider error|unavailable|not configured|timed out/i
+        .test(noteText)
+    ) {
+
+        publicStatus = "SEARCH UNAVAILABLE";
+
+    } else if (items.length > 0) {
+
+        publicStatus = "PUBLIC MENTIONS FOUND";
+
+    } else {
+
+        publicStatus = "NO MATCH IN SEARCHED SOURCES";
+
+    }
 
     $("searchNote").textContent =
-        "Public Identification Status: " + publicStatus +
-        "\n" + (note || "");
-      
-    clearElement("publicResults");
+        "Public Identification Status: " +
+        publicStatus +
+        "\n" +
+        noteText;
 
-    const items = mentions || [];
+    clearElement("publicResults");
 
     if (!items.length) {
 
@@ -633,11 +804,14 @@ function displayMentions(mentions, note) {
         paragraph.className = "muted";
 
         paragraph.textContent =
-            "No qualifying public mentions returned.";
+            publicStatus === "SEARCH UNAVAILABLE"
+                ? "Public search could not be completed."
+                : "No qualifying public mentions returned.";
 
         $("publicResults").appendChild(paragraph);
 
         return;
+
     }
 
     items.forEach(item => {
@@ -684,6 +858,8 @@ function displayMentions(mentions, note) {
 }
 
 
+/* MANUAL PUBLIC SEARCHES */
+
 function displayManualLinks(number) {
 
     clearElement("manualLinks");
@@ -726,6 +902,8 @@ function displayManualLinks(number) {
 }
 
 
+/* BACKEND HEALTH */
+
 async function checkBackend() {
 
     try {
@@ -752,27 +930,92 @@ async function checkBackend() {
 
         }).join(" | ");
 
+        const version = String(data.version || "");
+
         $("backendStatus").textContent =
             "Backend " +
-            (data.version || "") +
+            version +
             " online | " +
             configured;
+
+        /*
+         * Deep Search requires backend v5.2 or later.
+         * Disable it when the backend is still v5.1.
+         */
+
+        const versionParts = version
+            .split(".")
+            .map(Number);
+
+        const supportsDeep =
+            versionParts.length >= 2 &&
+            Number.isFinite(versionParts[0]) &&
+            Number.isFinite(versionParts[1]) &&
+            (
+                versionParts[0] > 5 ||
+                (
+                    versionParts[0] === 5 &&
+                    versionParts[1] >= 2
+                )
+            );
+
+        if (!supportsDeep) {
+
+            searchMode.value = "standard";
+
+            searchMode.querySelector(
+                'option[value="deep"]'
+            ).disabled = true;
+
+            $("modeDescription").textContent =
+                "Deep Search requires backend v5.2. " +
+                "Standard Search remains available.";
+
+            $("modeWarning").classList.add("hidden");
+
+        } else {
+
+            searchMode.querySelector(
+                'option[value="deep"]'
+            ).disabled = false;
+
+            updateSearchMode();
+
+        }
 
     } catch (error) {
 
         $("backendStatus").textContent =
             "Backend offline";
 
+        searchMode.value = "standard";
+
+        searchMode.querySelector(
+            'option[value="deep"]'
+        ).disabled = true;
+
+        $("modeDescription").textContent =
+            "Deep Search is unavailable until " +
+            "the backend is online.";
+
+        $("modeWarning").classList.add("hidden");
+
     }
 
 }
 
+
+/* MAIN LOOKUP */
 
 async function lookupNumber() {
 
     const number = $("phoneInput").value.trim();
 
     const region = $("region").value;
+
+    const mode = searchMode.value === "deep"
+        ? "deep"
+        : "standard";
 
     if (!number) {
 
@@ -785,8 +1028,12 @@ async function lookupNumber() {
 
     button.disabled = true;
 
+    searchMode.disabled = true;
+
     statusBox.textContent =
-        "Checking public sources...";
+        mode === "deep"
+            ? "Running Deep Search across number formats..."
+            : "Checking public sources...";
 
     $("results").classList.add("hidden");
 
@@ -794,14 +1041,15 @@ async function lookupNumber() {
 
         const params = new URLSearchParams({
             number: number,
-            region: region
+            region: region,
+            mode: mode
         });
 
         const controller = new AbortController();
 
         const timeout = setTimeout(
             () => controller.abort(),
-            65000
+            mode === "deep" ? 120000 : 65000
         );
 
         let response;
@@ -811,7 +1059,8 @@ async function lookupNumber() {
             response = await fetch(
                 "/lookup?" + params.toString(),
                 {
-                    signal: controller.signal
+                    signal: controller.signal,
+                    cache: "no-store"
                 }
             );
 
@@ -849,32 +1098,45 @@ async function lookupNumber() {
         $("results").classList.remove("hidden");
 
         statusBox.textContent =
-            "Lookup complete.";
+            mode === "deep"
+                ? "Deep Search complete."
+                : "Standard Search complete.";
 
     } catch (error) {
 
         statusBox.textContent =
             error.name === "AbortError"
-            ? "Search timed out. Please try again."
-            : error.message;
+                ? "Search timed out. Please try again."
+                : error.message;
 
     } finally {
 
         button.disabled = false;
+
+        searchMode.disabled = false;
 
     }
 
 }
 
 
-form.addEventListener("submit", function(event) {
+/* FORM SUBMISSION */
 
-    event.preventDefault();
+form.addEventListener(
+    "submit",
+    function(event) {
 
-    lookupNumber();
+        event.preventDefault();
 
-});
+        lookupNumber();
 
+    }
+);
+
+
+/* INITIALIZE */
+
+updateSearchMode();
 
 checkBackend();
 
