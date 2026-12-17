@@ -759,12 +759,28 @@ def search_public_mentions(info):
                     "Exact number confirmed on public business page"
                 )
 
-    accepted = [
-        item
-        for item in candidates
-        if item["snippet_match"]
-        or item["page_verified"]
-    ]
+    blocked_domains = {
+    "jpnumber.com",
+    "telnav.jp"
+}
+
+accepted = []
+
+for item in candidates:
+
+    hostname = (
+        urlparse(item["url"]).hostname or ""
+    ).lower().removeprefix("www.")
+
+    if any(
+        hostname == domain
+        or hostname.endswith("." + domain)
+        for domain in blocked_domains
+    ):
+        continue
+
+    if item["snippet_match"] or item["page_verified"]:
+        accepted.append(item)
 
     accepted.sort(
         key=lambda item: (
