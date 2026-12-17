@@ -760,27 +760,27 @@ def search_public_mentions(info):
                 )
 
     blocked_domains = {
-    "jpnumber.com",
-    "telnav.jp"
-}
+        "jpnumber.com",
+        "telnav.jp"
+    }
 
-accepted = []
+    accepted = []
 
-for item in candidates:
+    for item in candidates:
 
-    hostname = (
-        urlparse(item["url"]).hostname or ""
-    ).lower().removeprefix("www.")
+        hostname = (
+            urlparse(item["url"]).hostname or ""
+        ).lower().removeprefix("www.")
 
-    if any(
-        hostname == domain
-        or hostname.endswith("." + domain)
-        for domain in blocked_domains
-    ):
-        continue
+        if any(
+            hostname == domain
+            or hostname.endswith("." + domain)
+            for domain in blocked_domains
+        ):
+            continue
 
-    if item["snippet_match"] or item["page_verified"]:
-        accepted.append(item)
+        if item["snippet_match"] or item["page_verified"]:
+            accepted.append(item)
 
     accepted.sort(
         key=lambda item: (
